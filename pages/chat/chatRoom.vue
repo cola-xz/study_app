@@ -1,39 +1,69 @@
 <template>
-	<app-layout>
+	<app-layout title="消息">
 		<view class="page">
 			<!-- 连接状态 -->
-			<view class="conn-bar" :class="chatStore.isConnected ? 'ok' : 'bad'">
-				<text class="conn-text">
-					{{ chatStore.isConnected ? '已连接' : '未连接' }}
-				</text>
-				<text v-if="!chatStore.isConnected" class="conn-retry" @click="reconnect">
+			<view v-if="!chatStore.isConnected" class="conn-bar">
+				<text class="conn-text">{{
+					chatStore.isConnecting ? '正在连接聊天服务器...' : '聊天已断开连接'
+				}}</text>
+				<text v-if="!chatStore.isConnecting" class="conn-retry" @click="reconnect">
 					点击重连
 				</text>
 			</view>
 
-			<!-- 会话为空 -->
+			<!-- 空态 -->
 			<view v-if="!conversations.length" class="empty">
-				<view class="empty-icon">💬</view>
-				<text class="empty-text">暂无会话，去联系人里找好友聊聊吧</text>
-				<button class="empty-btn" @click="goContacts">去联系人</button>
+				<text class="empty-icon">💬</text>
+				<text class="empty-text">暂无消息，去联系人和好友聊聊吧</text>
+				<button class="empty-btn" @click="goContacts">去好友列表</button>
 			</view>
 
 			<!-- 会话列表 -->
 			<scroll-view v-else class="conv-scroll" scroll-y>
-				<uni-list :border="true">
+				<uni-list :border="false">
 					<uni-list-chat
 						v-for="(item, index) in conversations"
-						:key="index"
-						:avatar="singleAvatar(item)"
-						:avatar-list="groupAvatarList(item)"
-						:title="item.receiveUserInfo.username"
-						:note="item.lastMessage || '暂无消息'"
-						:time="formatTime(item.lastTime)"
-						:badge-text="badgeText(item.unreadCount)"
-						badge-positon="right"
+						:key="item.messageId || index"
+						:title="conversationTitle(item)"
+						:note="conversationNote(item)"
+						:time="formatTime(item.date)"
+						:badgeText="
+							item.unreadCount > 0
+								? item.unreadCount > 99
+									? '99+'
+									: String(item.unreadCount)
+								: ''
+						"
+						badgePositon="right"
+						:avatar="isGroupItem(item) ? '' : singleAvatar(item)"
+						:avatarList="isGroupItem(item) ? groupAvatarList(item) : []"
 						clickable
 						@click="openChat(item)"
-					/>
+					>
+						<template #header>
+							<view
+								v-if="isGroupItem(item) && !groupAvatarList(item).length"
+								class="avatar-placeholder avatar-single group-fallback"
+							>
+								<text class="avatar-char">{{ firstChar(item.groupName) }}</text>
+							</view>
+							<view
+								v-else-if="!isGroupItem(item) && !singleAvatar(item)"
+								class="avatar-placeholder avatar-single group-fallback"
+								:style="{
+									backgroundColor: avatarColor(
+										item.friendInfo?.username || item.friendInfo?.realName
+									),
+								}"
+							>
+								<text class="avatar-char">{{
+									firstChar(
+										item.friendInfo?.username || item.friendInfo?.realName
+									)
+								}}</text>
+							</view>
+						</template>
+					</uni-list-chat>
 				</uni-list>
 			</scroll-view>
 		</view>
@@ -42,85 +72,175 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue';
-import { onLoad } from '@dcloudio/uni-app';
-import {
-	useChatStore,
-	formatChatTime,
-	type ConversationItem,
-} from '@/store/modules/chat';
+import { onLoad, onShow } from '@dcloudio/uni-app';
+import { useChatStore, formatChatTime } from '@/store/modules/chat';
 import { useUserStore } from '@/store/modules/user';
 import { setAvatarUrl } from '@/utils/avatarUrl';
 
 const chatStore = useChatStore();
 const userStore = useUserStore();
 
-const conversations = computed<ConversationItem[]>(
-	() => chatStore.messageRecordList || []
-);
-
-onLoad(() => {
-	chatStore.connect();
-	chatStore.getMessageRecords().then(() => {
-		chatStore.subscribeGroupTopics();
-		chatStore.fetchUnreadCount();
+const conversations = computed<any[]>(() => {
+	const list = chatStore.messageRecordList || [];
+	// 过滤掉没有有效 messageId 的空白会话，避免从好友列表新建会话后出现空项
+	return list.filter((it: any) => {
+		if (!it) return false;
+		if (it.type === 'blank' && !it.messageId) return false;
+		return true;
 	});
-	chatStore.refreshRequestFriendList();
 });
 
-function openChat(item: ConversationItem) {
-	// 标记该会话已读
-	chatStore.markConversationRead(item.receiveUserInfo.username);
+async function init() {
+	const uid = userStore.userInfo?.id;
+	if (uid && !userStore.friendList.length) {
+		userStore.setFriendList();
+	}
+	chatStore.connect();
+	await chatStore.getMessageRecords();
+	syncRecordMessageIdsToFriends();
+	chatStore.subscribeGroupChat();
+}
 
-	const info: any = {
-		sendUserId: userStore.userInfo?.id || '',
-		sendUserName: userStore.userInfo?.username || '',
-		sendUserAvatar: userStore.userInfo?.avatarUrl || '',
-		receiveUserId: item.receiveUserInfo.id,
-		receiveUserName: item.receiveUserInfo.username,
-		receiveUserAvatar: Array.isArray(item.receiveUserInfo.avatarUrl)
-			? ''
-			: item.receiveUserInfo.avatarUrl || '',
-		isGroup: !!item.receiveUserInfo.isGroup,
-	};
-	chatStore.setChatUserInfo(info);
+let hasInited = false;
 
-	const q = Object.keys(info)
-		.map((k) => `${k}=${encodeURIComponent(info[k] ?? '')}`)
-		.join('&');
-	uni.navigateTo({ url: `/pages/chat/chatDetail?${q}` });
+function runInit() {
+	hasInited = true;
+	init();
+}
+
+onLoad(() => {
+	// 登录后可能尚未拉取用户信息，补拉一次
+	if (!userStore.userInfo?.id) {
+		userStore.fetchUserInfo().then(runInit).catch(() => {});
+	} else {
+		runInit();
+	}
+});
+
+onShow(async () => {
+	if (!userStore.userInfo?.id) return;
+	if (!hasInited) return;
+	await chatStore.getMessageRecords();
+	syncRecordMessageIdsToFriends();
+});
+
+/** 把消息列表中的 messageId 同步到好友列表，避免好友列表重复创建空白会话 */
+function syncRecordMessageIdsToFriends() {
+	const records = chatStore.messageRecordList || [];
+	if (!records.length) return;
+	const map: Record<string, string> = {};
+	records.forEach((it: any) => {
+		if (isGroupItem(it) || !it.messageId) return;
+		const fid = String(it.friendId ?? it.friendInfo?.id ?? '');
+		if (fid) map[fid] = it.messageId;
+	});
+	userStore.friendList.forEach((item: any) => {
+		const fid = String(item.friendId ?? item.friendInfo?.id ?? item.userId ?? '');
+		const mid = map[fid];
+		if (!mid) return;
+		item.messageId = mid;
+		if (item.friendInfo) item.friendInfo.messageId = mid;
+	});
+	/* 同时同步到当前会话列表中的 friendInfo，便于会话项复用 */
+	records.forEach((it: any) => {
+		if (isGroupItem(it) || !it.friendInfo?.id) return;
+		const mid = map[String(it.friendInfo.id)];
+		if (mid) it.friendInfo.messageId = mid;
+	});
+}
+
+function reconnect() {
+	chatStore.disconnect();
+	setTimeout(() => {
+		chatStore.connect();
+	}, 500);
 }
 
 function goContacts() {
 	uni.navigateTo({ url: '/pages/chat/chatUser' });
 }
 
-function reconnect() {
-	chatStore.disconnect();
-	setTimeout(() => chatStore.connect(), 500);
-}
-
-/** 群聊头像组，格式 [{url}]；无头像时回退占位 */
-function groupAvatarList(item: ConversationItem): { url: string }[] {
-	if (!item.receiveUserInfo.isGroup) return [];
-	const av = item.receiveUserInfo.avatarUrl;
-	if (Array.isArray(av) && av.length) {
-		return av.slice(0, 4).map((url: string) => ({ url: setAvatarUrl(url) }));
+function openChat(item: any) {
+	const merged: any = { ...item };
+	if (!merged.userId) merged.userId = userStore.userInfo?.id || '';
+	if (!merged.isGroup && !merged.friendInfo) {
+		merged.friendInfo = { id: item.friendId };
 	}
-	return [{ url: '' }];
+	// 会话页点进聊天页时同步当前会话上下文，便于消息页/详情页联动
+	if (merged.messageId) {
+		chatStore.messageId = merged.messageId;
+		chatStore.contentDate = merged.date || merged.contentDate || null;
+		chatStore.clearUnread(merged.messageId);
+	}
+	const info = JSON.stringify(merged);
+	uni.navigateTo({
+		url: `/pages/chat/chatDetail?chatInfo=${encodeURIComponent(info)}`,
+	});
 }
 
-/** 私聊单头像 */
-function singleAvatar(item: ConversationItem): string {
-	if (item.receiveUserInfo.isGroup) return '';
-	const av = item.receiveUserInfo.avatarUrl;
-	if (typeof av === 'string' && av) return setAvatarUrl(av);
-	return '';
+function isGroupItem(item: any): boolean {
+	return !!item && (item.isGroup === 1 || item.isGroup === true || item.isGroup === '1');
 }
 
-/** 未读角标：0 不显示，>99 显示 99+ */
-function badgeText(unread?: number): string {
-	if (!unread || unread <= 0) return '';
-	return unread > 99 ? '99+' : String(unread);
+function conversationTitle(item: any): string {
+	if (isGroupItem(item)) {
+		return item.groupName || '群聊';
+	}
+	return item.friendInfo?.realName || item.friendInfo?.username || '未命名';
+}
+
+function conversationNote(item: any): string {
+	if (item.type === 'blank') return '';
+	return item.content || '';
+}
+
+function singleAvatar(item: any): string {
+	const url = item.friendInfo?.avatarUrl;
+	if (!url) return '';
+	return setAvatarUrl(url) || '';
+}
+
+function groupAvatars(item: any): string[] {
+	const list: any[] = Array.isArray(item.groupList) ? item.groupList : [];
+	return list.map((u: any) => (u?.avatarUrl ? setAvatarUrl(u.avatarUrl) || '' : ''));
+}
+
+function groupAvatarList(item: any): any[] {
+	const list: any[] = Array.isArray(item.groupList) ? item.groupList : [];
+	const result = list
+		.filter((u: any) => !!u?.avatarUrl)
+		.slice(0, 4)
+		.map((u: any) => ({ url: setAvatarUrl(u.avatarUrl) || '' }));
+	if (!result.length) {
+		const url = singleAvatar(item);
+		if (url) result.push({ url });
+	}
+	return result;
+}
+
+function groupChar(item: any, index: number): string {
+	const list: any[] = Array.isArray(item.groupList) ? item.groupList : [];
+	const u = list[index];
+	return firstChar(u?.realName || u?.username || '?');
+}
+
+function firstChar(name?: string): string {
+	return name ? name.charAt(0).toUpperCase() : '?';
+}
+
+const colors = [
+	'#2979ff',
+	'#52c41a',
+	'#faad14',
+	'#f5222d',
+	'#722ed1',
+	'#13c2c2',
+	'#eb2f96',
+	'#fa8c16',
+];
+function avatarColor(name?: string): string {
+	if (!name) return colors[0];
+	return colors[name.length % colors.length];
 }
 
 function formatTime(t?: string): string {
@@ -143,14 +263,9 @@ function formatTime(t?: string): string {
 	gap: 16rpx;
 	height: 56rpx;
 	font-size: 24rpx;
-}
-.conn-bar.ok {
-	color: #52c41a;
-	background-color: rgba(82, 196, 26, 0.08);
-}
-.conn-bar.bad {
 	color: #f5222d;
 	background-color: rgba(245, 34, 45, 0.08);
+	flex-shrink: 0;
 }
 .conn-retry {
 	color: #2979ff;
@@ -164,6 +279,7 @@ function formatTime(t?: string): string {
 	align-items: center;
 	justify-content: center;
 	gap: 24rpx;
+	padding: 0 40rpx;
 }
 .empty-icon {
 	font-size: 96rpx;
@@ -186,5 +302,31 @@ function formatTime(t?: string): string {
 .conv-scroll {
 	flex: 1;
 	min-height: 0;
+	background-color: #fff;
+}
+
+.avatar-placeholder {
+	width: 90rpx;
+	height: 90rpx;
+	border-radius: 10rpx;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: #2979ff;
+	margin: 8rpx;
+}
+.group-fallback {
+	position: absolute;
+	left: 15rpx;
+	top: 10rpx;
+	margin: 0;
+	width: 90rpx;
+	height: 90rpx;
+	z-index: 1;
+}
+.avatar-char {
+	color: #fff;
+	font-size: 36rpx;
+	font-weight: 600;
 }
 </style>

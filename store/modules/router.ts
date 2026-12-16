@@ -1,7 +1,7 @@
 // src/stores/router.ts
 import { defineStore } from 'pinia';
 import { ROUTES, addRouteMeta } from '@/utils/router';
-import { getMenus } from '@/api/user';
+import { getUserMenus } from '@/api/user';
 import { ref } from 'vue';
 
 export const useRouterStore = defineStore({
@@ -21,7 +21,7 @@ export const useRouterStore = defineStore({
 		// 生成动态路由
 		async generateRoutes() {
 			try {
-				const res = await getMenus({
+				const res = await getUserMenus({
 					clientType: 'app',
 				});
 				if (res.code == 200) {

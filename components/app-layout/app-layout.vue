@@ -49,12 +49,12 @@
 		</view>
 
 		<!-- 页面主体内容 -->
-		<view class="app-layout-body">
+		<view class="app-layout-body" :class="{ 'app-layout-body-full': hideTabBar }">
 			<slot></slot>
 		</view>
 
 		<!-- 底部固定菜单栏 -->
-		<view v-if="tabList.length" class="bottom-menu">
+		<view v-if="tabList.length && !hideTabBar" class="bottom-menu">
 			<view
 				v-for="item in tabList"
 				:key="item.path"
@@ -102,10 +102,12 @@ const props = withDefaults(
 	defineProps<{
 		title?: string;
 		showBack?: boolean;
+		hideTabBar?: boolean;
 	}>(),
 	{
 		title: '',
 		showBack: true,
+		hideTabBar: false,
 	}
 );
 
@@ -387,7 +389,8 @@ function handleBack() {
 
 .app-layout-body {
 	width: 100%;
-	height: calc(100vh - 200rpx);
+	flex: 1;
+	min-height: 0;
 	overflow: hidden;
 }
 

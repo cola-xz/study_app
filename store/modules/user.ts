@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { login, getUserInfo } from '@/api/user';
+import { login, getUserInfo, getFriendList } from '@/api/user';
 import { useSettingStore } from '@/store/modules/setting';
 import { useRouterStore } from '@/store/modules/router';
 import { setToken, getToken } from '@/utils/request';
@@ -10,6 +10,7 @@ export const useUserStore = defineStore({
 	id: 'user',
 	state: (): any => ({
 		userInfo: null,
+		friendList: [],
 	}),
 
 	getters: {
@@ -23,6 +24,48 @@ export const useUserStore = defineStore({
 		// 设置用户信息
 		setUserInfo(userInfo: Object) {
 			this.userInfo = userInfo;
+		},
+
+		// 设置好友列表（与 Web 端一致；list 可以是数组，也兼容 Web 端无参调用自动拉取）
+		async setFriendList(list?: any[]) {
+			if (Array.isArray(list)) {
+				this.friendList = list;
+				return;
+			}
+			const uid = this.userInfo?.id;
+			if (!uid) {
+				this.friendList = [];
+				return;
+			}
+			const res: any = await getFriendList({ userId: uid, isAgree: 1 });
+			if (res && res.code == 200) {
+				this.friendList = (res.data || []).map((item: any) => {
+					const friendInfo = item.friendInfo || item.receiveUserInfo || {};
+					const { id, ...otherItem } = item;
+					const messageId = item.messageId || friendInfo.messageId || null;
+					if (messageId) friendInfo.messageId = messageId;
+					return {
+						...otherItem,
+						messageId,
+						friendId: item.friendId || friendInfo.id || '',
+						friendInfo,
+					};
+				});
+			}
+		},
+
+		// 新增一位好友（去重，按 friendId）
+		addFriendList(friend: any) {
+			if (!friend) return;
+			const fid = friend.friendId ?? friend.friendInfo?.id ?? friend.userId;
+			const list = this.friendList || [];
+			const exists = list.some(
+				(it: any) =>
+					String(it.friendId ?? it.friendInfo?.id ?? it.userId) === String(fid)
+			);
+			if (!exists) {
+				this.friendList = [friend, ...list];
+			}
 		},
 
 		// 模拟登录
