@@ -53,7 +53,7 @@ export function getRouteMeta(path: string): RouteMeta | undefined {
  * 白名单路由：无需登录即可访问
  * 登录页本身无需登录
  */
-const WHITE_LIST: string[] = [ROUTES.login];
+const WHITE_LIST: string[] = [ROUTES.login, '/pages/system/adminConfig'];
 
 /**
  * 获取当前页面路径

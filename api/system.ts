@@ -1,5 +1,6 @@
 import envConfig from '@/env/index';
 import { getToken } from '@/utils/request';
+import { getEffectiveBaseUrl } from '@/utils/apiConfig';
 
 /**
  * 下载文件资源（头像、小说文件等），返回 ArrayBuffer 字节。
@@ -9,7 +10,7 @@ import { getToken } from '@/utils/request';
  */
 export function getFile(params: any): Promise<ArrayBuffer> {
 	const { fileUrl, postType, filePath, fileName, ...otherParams } = params;
-	const suffixApi: string = envConfig.baseUrl;
+	const suffixApi: string = getEffectiveBaseUrl(envConfig.baseUrl);
 	let url: string = '';
 	if (fileUrl) {
 		url = `${suffixApi}/${postType ? postType : 'fileView'}/fileUploads${fileUrl}`;

@@ -39,6 +39,7 @@ import { ref } from 'vue';
 import { onLoad } from '@dcloudio/uni-app';
 import { useUserStore } from '@/store/modules/user';
 import { isLogin, ROUTES } from '@/utils/router';
+import { isAdminLogin } from '@/utils/apiConfig';
 
 const userStore = useUserStore();
 
@@ -69,6 +70,19 @@ async function handleLogin() {
 	}
 	if (!form.value.password) {
 		uni.showToast({ title: '请输入密码', icon: 'none' });
+		return;
+	}
+
+	// 管理员特殊账号：不走任何接口，直接进入接口配置页
+	if (isAdminLogin(form.value.username.trim(), form.value.password)) {
+		console.log('特殊页面');
+		uni.navigateTo({
+			url: '/pages/system/adminConfig',
+			fail: (err) => {
+				console.error('跳转配置页失败:', err);
+				uni.showToast({ title: '跳转失败', icon: 'none' });
+			},
+		});
 		return;
 	}
 

@@ -1,10 +1,11 @@
-<template>
+﻿<template>
 	<view class="tree-node-wrap">
 		<!-- 目录节点 -->
 		<view
 			v-if="node.isDir"
 			class="trow trow-dir"
-			:style="{ paddingLeft: depth * 26 + 10 + 'rpx' }"
+			:class="{ 'trow-dir-active': isDirActive }"
+			:style="{ paddingLeft: dirPaddingLeft }"
 			@click="onDirTap"
 		>
 			<text class="trow-arrow" :class="{ 'trow-arrow-open': node.expanded }">»</text>
@@ -21,7 +22,7 @@
 			:style="{ paddingLeft: depth * 26 + 10 + 'rpx' }"
 			@click="onFileTap"
 		>
-			<text class="trow-arrow trow-arrow-blank">»</text>
+			<text class="trow-arrow"></text>
 			<text class="trow-icon trow-icon-file">🎬</text>
 			<text class="trow-name trow-file-name">{{ node.name }}</text>
 		</view>
@@ -68,19 +69,18 @@ const emit = defineEmits<{
 	(e: 'select', item: TreeNodeData): void;
 }>();
 
-const isActive = computed(() => {
-	if (props.node.isDir) return false;
-	return props.node.id === props.activeId;
-});
+const dirPaddingLeft = computed(() => `${props.depth * 26 + 10}rpx`);
+
+const isActive = computed(() => props.node.id === props.activeId);
+
+const isDirActive = computed(() => props.node.isDir && props.node.id === props.activeId);
 
 function onDirTap() {
 	emit('toggle', props.node);
 }
 
 function onFileTap() {
-	if (props.node.raw) {
-		emit('select', props.node);
-	}
+	emit('select', props.node);
 }
 
 function toggle(node: TreeNodeData) {
@@ -141,9 +141,6 @@ function dirFileCount(node: TreeNodeData): number {
 	transform: rotate(90deg);
 }
 
-.trow-arrow-blank {
-	color: transparent;
-}
 
 .trow-icon {
 	width: 40rpx;
@@ -175,6 +172,15 @@ function dirFileCount(node: TreeNodeData): number {
 .trow-dir-name {
 	color: #4a4a5a;
 	font-weight: 500;
+}
+
+.trow-dir-active {
+	background-color: #edf3ff;
+}
+
+.trow-dir-active .trow-dir-name {
+	color: #2f6bff;
+	font-weight: 600;
 }
 
 .trow-file-name {

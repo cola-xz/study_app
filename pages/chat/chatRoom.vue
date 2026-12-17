@@ -20,7 +20,7 @@
 
 			<!-- 会话列表 -->
 			<scroll-view v-else class="conv-scroll" scroll-y>
-				<uni-list :border="false">
+				<uni-list :border="false" class="conv-list">
 					<uni-list-chat
 						v-for="(item, index) in conversations"
 						:key="item.messageId || index"
@@ -302,7 +302,22 @@ function formatTime(t?: string): string {
 .conv-scroll {
 	flex: 1;
 	min-height: 0;
-	background-color: #fff;
+	background-color: #f5f6fa;
+}
+
+.conv-list {
+	background-color: #f5f6fa;
+}
+
+.conv-list :deep(.uni-list) {
+	background-color: #f5f6fa;
+}
+
+.conv-list :deep(.uni-list-item),
+.conv-list :deep(.uni-list-chat) {
+	background-color: #ffffff;
+	margin: 16rpx 24rpx 0;
+	border-radius: 16rpx;
 }
 
 .avatar-placeholder {

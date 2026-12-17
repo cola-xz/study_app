@@ -1,6 +1,6 @@
 <template>
 	<app-layout title="联系人">
-		<template #nav-right>
+		<template #['nav-right']>
 			<view class="nav-actions">
 				<view class="nav-action" @click="toggleSearch">
 					<text class="nav-action-text">{{ showSearch ? '取消' : '添加好友' }}</text>

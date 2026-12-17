@@ -18,6 +18,7 @@ import {
 import { getRequestFriendList } from '@/api/user';
 import { useUserStore } from '@/store/modules/user';
 import envConfig from '@/env/index';
+import { getApiConfig } from '@/utils/apiConfig';
 
 /** 聊天消息 / 会话对象（兼容 web ChatMessage 字段） */
 export interface ChatMessage {
@@ -155,7 +156,7 @@ export const useChatStore = defineStore({
 
 			try {
 				wsConnect({
-					url: `${envConfig.wsUrl}/ws/chat`,
+					url: `${getApiConfig()?.wsUrl || envConfig.wsUrl}/ws/chat`,
 					headers: { Authorization: 'Bearer ' + token },
 					heartbeat: 4000,
 					onConnect: () => {

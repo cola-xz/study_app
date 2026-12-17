@@ -1,5 +1,10 @@
 <template>
-	<app-layout>
+	<app-layout :hideTabBar="true">
+		<template #['nav-left']>
+			<view class="nav-back" @click="handleBack">
+				<uni-icons type="left" size="26" color="#333"></uni-icons>
+			</view>
+		</template>
 		<view class="page">
 			<view class="novel-container">
 				<!-- 左侧：小说列表 -->
@@ -12,29 +17,46 @@
 						<text class="panel-sub">{{ bookList.length }} 部小说</text>
 					</view>
 					<scroll-view scroll-y class="novel-scroll" :show-scrollbar="false">
-						<view v-if="listLoading && bookList.length === 0" class="list-empty">
-							<text class="empty-text">加载中...</text>
-						</view>
+						<uni-load-more
+							v-if="listLoading && bookList.length === 0"
+							status="loading"
+							:content-text="loadMoreText"
+						/>
 						<view v-else-if="hasError && bookList.length === 0" class="list-empty">
-							<text class="empty-text">加载失败</text>
 							<view class="empty-action" @click="getNovelList(true)">点击重试</view>
 						</view>
 						<view v-else-if="bookList.length === 0" class="list-empty">
+							<uni-icons type="book" size="44" color="#c5ccdb"></uni-icons>
 							<text class="empty-text">暂无小说</text>
 						</view>
-						<view
-							v-for="book in bookList"
-							:key="book.id"
-							class="book-item"
-							:class="{ 'book-item-active': isActiveBook(book) }"
-							@click="handleSelectBook(book)"
-						>
-							<view class="book-icon">📖</view>
-							<view class="book-info">
-								<text class="book-name">{{ book.fileByName }}</text>
-								<view class="book-tag">{{ fileSuffixLabel(book.fileSuffix) }}</view>
-							</view>
-						</view>
+						<uni-list v-else :border="false" class="novel-list">
+							<uni-list-item
+								v-for="book in bookList"
+								:key="book.id"
+								clickable
+								:show-arrow="false"
+								@click="handleSelectBook(book)"
+							>
+								<template #body>
+									<view
+										class="book-item"
+										:class="{ 'book-item-active': isActiveBook(book) }"
+									>
+										<view class="book-icon">📖</view>
+										<view class="book-info">
+											<text class="book-name">{{ bookName(book) }}</text>
+											<uni-tag
+												:type="isActiveBook(book) ? 'primary' : 'default'"
+												:text="fileSuffixLabel(book.fileSuffix)"
+												:inverted="!isActiveBook(book)"
+												size="small"
+												:circle="true"
+											/>
+										</view>
+									</view>
+								</template>
+							</uni-list-item>
+						</uni-list>
 					</scroll-view>
 				</view>
 
@@ -47,10 +69,26 @@
 							<view class="panel-title-dot"></view>
 							<text class="panel-title">章节目录</text>
 						</view>
-						<text class="panel-sub">
-							<text v-if="activeNovel">{{ activeNovel.fileByName }}</text>
+						<text class="panel-sub panel-sub-ellipsis">
+							<text v-if="activeNovel">{{ bookName(activeNovel) }}</text>
 							<text v-else>请选择左侧小说</text>
 						</text>
+					</view>
+					<view v-if="chapterOptions.length > 1" class="episode-toolbar">
+						<text class="toolbar-label">章节分页</text>
+						<picker
+							class="toolbar-picker"
+							mode="selector"
+							:range="chapterOptions"
+							range-key="label"
+							:value="currentChapterPage"
+							@change="onPagePickerChange"
+						>
+							<view class="page-select">
+								<text class="page-select-text">{{ currentPageLabel }}</text>
+								<uni-icons type="bottom" size="14" color="#4b7aff"></uni-icons>
+							</view>
+						</picker>
 					</view>
 					<scroll-view
 						scroll-y
@@ -59,49 +97,102 @@
 						:scroll-into-view="chapterScrollTarget"
 						scroll-with-animation
 					>
-						<view v-if="chapterLoading" class="list-empty">
-							<text class="empty-text">加载章节中...</text>
-						</view>
+						<uni-load-more
+							v-if="chapterLoading"
+							status="loading"
+							:content-text="loadMoreText"
+						/>
 						<view v-else-if="!activeNovel" class="list-empty">
+							<uni-icons type="book" size="44" color="#c5ccdb"></uni-icons>
 							<text class="empty-text">请选择左侧小说</text>
 						</view>
 						<view v-else-if="sourceChapterList.length === 0" class="list-empty">
+							<uni-icons type="info" size="44" color="#c5ccdb"></uni-icons>
 							<text class="empty-text">暂无章节</text>
 						</view>
-						<view
-							v-for="(episode, index) in sourceChapterList"
-							:key="index"
-							:id="`ep-${index}`"
-							class="episode-item"
-							:class="{ 'episode-item-active': currentEpisodeIndex === index }"
-							@click="handleSelectEpisode(index, episode)"
-						>
-							<text class="episode-num">{{ getChapterNo(index, episode) }}</text>
-							<text class="episode-title">{{ getChapterTitle(episode) }}</text>
-						</view>
+						<uni-list v-else :border="false" class="episode-list">
+							<uni-list-item
+								v-for="(episode, index) in displayChapterList"
+								:key="displayStart + index"
+								clickable
+								:show-arrow="false"
+								@click="handleSelectEpisode(displayStart + index, episode)"
+							>
+								<template #body>
+									<view
+										:id="`ep-${displayStart + index}`"
+										class="episode-item"
+										:class="{
+											'episode-item-active':
+												currentEpisodeIndex === displayStart + index,
+										}"
+									>
+										<text class="episode-num">{{
+											getChapterNo(displayStart + index)
+										}}</text>
+										<text class="episode-title">{{
+											getChapterTitle(episode)
+										}}</text>
+									</view>
+								</template>
+							</uni-list-item>
+						</uni-list>
 					</scroll-view>
 				</view>
 			</view>
 		</view>
 
 		<!-- 全屏阅读遮罩 -->
-		<view v-if="readerVisible" class="reader-mask" @click="closeReader">
-			<view class="reader" @click.stop>
+		<view v-if="readerVisible" class="reader-mask">
+			<view class="reader">
 				<view class="reader-header">
 					<view class="reader-title">
 						<text class="reader-book-name">{{ currentBookName }}</text>
 						<text class="reader-episode-title"
-							>{{ currentEpisodeIndex + 1 }} - {{ currentEpisodeTitle }}</text
+							>{{ getChapterNo(currentEpisodeIndex) }} -
+							{{ currentEpisodeTitle }}</text
 						>
 					</view>
-					<view class="reader-close" @click="closeReader">✕</view>
+					<view class="reader-close" @click="closeReader">
+						<uni-icons type="closeempty" size="24" color="#999999"></uni-icons>
+					</view>
 				</view>
-				<scroll-view scroll-y class="reader-content" :show-scrollbar="false">
+				<scroll-view
+					scroll-y
+					class="reader-content"
+					:show-scrollbar="false"
+					:scroll-top="readerScrollTop"
+				>
 					<view v-if="readingLoading" class="reader-text-wrap">
 						<text class="reader-placeholder">正文加载中...</text>
 					</view>
 					<view v-else class="reader-text-sec">
 						<text class="reader-text">{{ novelContent }}</text>
+					</view>
+
+					<!-- 底部章节切换按钮：跟随正文滚动，滑到底部可见 -->
+					<view v-if="sourceChapterList.length > 0" class="reader-footer">
+						<view class="reader-footer-btn-wrap">
+							<uni-tag
+								type="primary"
+								:text="'上一章'"
+								:inverted="true"
+								size="large"
+								:circle="true"
+								:disabled="!hasPrevChapter"
+								@click="hasPrevChapter && goToChapter(prevChapterIndex)"
+							/>
+						</view>
+						<view class="reader-footer-btn-wrap">
+							<uni-tag
+								type="primary"
+								:text="'下一章'"
+								size="large"
+								:circle="true"
+								:disabled="!hasNextChapter"
+								@click="hasNextChapter && goToChapter(nextChapterIndex)"
+							/>
+						</view>
 					</view>
 				</scroll-view>
 			</view>
@@ -111,20 +202,31 @@
 
 <script lang="ts" setup>
 import { ref, computed, onMounted, nextTick } from 'vue';
-import { getAllFilesByFileType, getChapterInfo, getUserNovel } from '@/api/novel';
+import { getRecordByFileType, getChapterInfo, getUserNovel, setUserNovel } from '@/api/novel';
 import { getFile } from '@/api/system';
 
 interface Book {
 	id: string | number;
-	filetypeId: string | number;
+	fileTypeId?: string | number;
+	filetypeId?: string | number;
 	fileName: string;
 	fileSuffix: string;
-	fileByName: string;
+	fileAlias?: string;
+	fileByName?: string;
+	filePath?: string;
 	[key: string]: any;
 }
 
 const fileType = ref('novel');
-const filePath = ref('');
+/** 每页章节数，与 Web 端保持一致 */
+const PAGE_SIZE = 200;
+
+/** uni-load-more 文案 */
+const loadMoreText = {
+	contentdown: '上拉加载更多',
+	contentrefresh: '加载中...',
+	contentnomore: '没有更多了',
+};
 
 // 左侧小说列表
 const bookList = ref<Book[]>([]);
@@ -135,6 +237,9 @@ const hasError = ref(false);
 
 // 右侧章节列表
 const sourceChapterList = ref<string[]>([]);
+const displayChapterList = ref<string[]>([]);
+const chapterOptions = ref<{ label: string; value: number }[]>([]);
+const currentChapterPage = ref(0);
 const chapterLoading = ref(false);
 const currentEpisodeIndex = ref<number>(0);
 const chapterScrollTarget = ref('');
@@ -142,18 +247,42 @@ const chapterScrollTarget = ref('');
 // 阅读状态
 const currentEpisodeTitle = ref<string>('');
 const readerVisible = ref(false);
-const isNewRecord = ref(true);
 const encoding = ref('');
 const novelContent = ref<string>('');
 const readingLoading = ref(false);
+const readerScrollTop = ref(0);
 
 const currentBookName = computed<string>(() => {
-	const book = bookList.value.find((b) => b.fileName === currentBookId.value);
-	return book ? book.fileByName : '';
+	const book = activeNovel.value || bookList.value.find((b) => b.fileName === currentBookId.value);
+	return book ? bookName(book) : '';
 });
+
+/** 当前页在源章节列表中的起始索引 */
+const displayStart = computed(() => currentChapterPage.value * PAGE_SIZE);
+
+const currentPageLabel = computed(() => {
+	const opt = chapterOptions.value.find((o) => o.value === currentChapterPage.value);
+	return opt ? opt.label : '';
+});
+
+const hasPrevChapter = computed(() => currentEpisodeIndex.value > 0);
+const hasNextChapter = computed(
+	() =>
+		sourceChapterList.value.length > 0 &&
+		currentEpisodeIndex.value < sourceChapterList.value.length - 1
+);
+
+const prevChapterIndex = computed(() => Math.max(currentEpisodeIndex.value - 1, -1));
+const nextChapterIndex = computed(() =>
+	Math.min(currentEpisodeIndex.value + 1, sourceChapterList.value.length)
+);
 
 function isActiveBook(book: Book): boolean {
 	return currentBookId.value === book.fileName;
+}
+
+function bookName(book: Book): string {
+	return book.fileAlias || book.fileByName || book.fileName || '未命名小说';
 }
 
 function fileSuffixLabel(suffix: string): string {
@@ -161,15 +290,18 @@ function fileSuffixLabel(suffix: string): string {
 	return suffix.replace(/^\./, '').toUpperCase();
 }
 
+/** 小说文件类型 id，兼容 fileTypeId / filetypeId 两种字段命名 */
+function getFileTypeId(book: Book): any {
+	return book.fileTypeId ?? book.filetypeId;
+}
+
 /**
  * 拆分章节字符串(如"第1章 章节标题")为章节序号和章节标题
- * 返回 { no, title }
  */
 function splitChapter(raw: string): { no: string; title: string } {
 	const text = (raw || '').trim();
 	const sep = text.search(/\s+/);
 	if (sep === -1) {
-		// 无空格：整串作为标题或序号
 		return /^\s*第?\s*\d*\s*章/i.test(text) ? { no: text, title: '' } : { no: '', title: text };
 	}
 	return {
@@ -178,7 +310,8 @@ function splitChapter(raw: string): { no: string; title: string } {
 	};
 }
 
-function getChapterNo(index: number, raw: string): string {
+function getChapterNo(index: number): string {
+	const raw = sourceChapterList.value[index] ?? '';
 	const { no } = splitChapter(raw);
 	return no || `第 ${index + 1} 章`;
 }
@@ -194,12 +327,11 @@ async function getNovelList(onMount: boolean = true) {
 	listLoading.value = true;
 	hasError.value = false;
 	try {
-		const res: any = await getAllFilesByFileType({
+		const res: any = await getRecordByFileType({
 			fileType: fileType.value,
 		});
-		if (res.code === 200 && res.data?.fileList?.length > 0) {
-			bookList.value = res.data.fileList;
-			filePath.value = res.data.filePath || '';
+		if (res.code === 200 && res.data?.length > 0) {
+			bookList.value = res.data;
 		} else {
 			bookList.value = [];
 		}
@@ -208,32 +340,119 @@ async function getNovelList(onMount: boolean = true) {
 		hasError.value = true;
 		bookList.value = [];
 	} finally {
-		// 左侧列表加载结束即结束 loading，不等待右侧章节加载
 		listLoading.value = false;
 	}
 
-	// 默认选中第一个（异步触发章节加载，不阻塞左侧列表 loading）
 	if (onMount && bookList.value.length > 0) {
-		await handleSelectBook(bookList.value[0]);
+		const picked = await pickDefaultNovel();
+		if (picked.novel) {
+			await handleSelectBook(picked.novel, picked.record);
+		}
 	}
 }
 
 /**
- * 选择小说：加载阅读进度 + 章节目录
+ * 页面挂载时选出默认打开的小说：
+ * 优先打开「当前正在阅读」的那本小说（getUserNovel 不传 novel_id 时，
+ * 后端固定返回用户当前阅读的单条记录，novelId 即正在读小说的 fileName）。
+ * 用该 novelId 在列表中匹配对应小说，找不到时降级为列表第一篇。
  */
-async function handleSelectBook(item: Book) {
+async function pickDefaultNovel(): Promise<{
+	novel: Book | null;
+	record: any | null;
+}> {
+	if (bookList.value.length === 0) {
+		return { novel: null, record: null };
+	}
+
+	let record: any = null;
+	try {
+		const novelRes: any = await getUserNovel({});
+		if (novelRes.code === 200 && novelRes.data && novelRes.data.novelId) {
+			record = novelRes.data;
+		}
+	} catch (e) {
+		console.warn('获取当前阅读记录失败，降级为列表第一篇', e);
+	}
+
+	let target: Book | undefined = record
+		? bookList.value.find((n) => n.fileName === record!.novelId)
+		: undefined;
+
+	if (!target) {
+		target = bookList.value[0];
+		record = null;
+	}
+
+	return { novel: target, record };
+}
+
+/**
+ * 选择小说：加载阅读进度 + 章节信息
+ */
+async function handleSelectBook(item: Book, prefetchedRecord?: any) {
 	if (!item || !item.fileName) return;
+
+	const oldNovelId =
+		activeNovel.value && activeNovel.value.fileName !== item.fileName
+			? activeNovel.value.fileName
+			: '';
 
 	activeNovel.value = item;
 	currentBookId.value = item.fileName;
 	sourceChapterList.value = [];
+	displayChapterList.value = [];
+	chapterOptions.value = [];
+	currentChapterPage.value = 0;
 	currentEpisodeIndex.value = 0;
 	chapterScrollTarget.value = '';
 	readerVisible.value = false;
 
 	try {
-		await loadChapterMetadata();
-		await loadReadingProgress();
+		// 1. 获取当前小说的阅读进度（单条记录对象）
+		let record: any = null;
+		if (prefetchedRecord !== undefined) {
+			record = prefetchedRecord && prefetchedRecord.novelId ? prefetchedRecord : null;
+		} else {
+			const novelRes: any = await getUserNovel({
+				novel_id: item.fileName,
+				oldNovelId,
+			});
+			if (novelRes.code === 200 && novelRes.data && novelRes.data.novelId) {
+				record = novelRes.data;
+			}
+		}
+
+		// 2. 加载章节元数据
+		encoding.value = await loadChapterMetadata();
+
+		if (sourceChapterList.value.length === 0) {
+			currentEpisodeTitle.value = '';
+			novelContent.value = '暂无章节内容';
+			return;
+		}
+
+		let targetIndex = 0;
+		if (record && record.chapterNumber != null) {
+			const savedChapterNum = Number(record.chapterNumber) || 1;
+			targetIndex = savedChapterNum - 1;
+			if (targetIndex < 0) targetIndex = 0;
+			if (targetIndex >= sourceChapterList.value.length) {
+				targetIndex = sourceChapterList.value.length - 1;
+			}
+		}
+
+		currentEpisodeIndex.value = targetIndex;
+		const page = Math.floor(targetIndex / PAGE_SIZE);
+		currentChapterPage.value = page;
+		filterChaptersByPage(page);
+
+		const raw = sourceChapterList.value[targetIndex] ?? '';
+		currentEpisodeTitle.value = getChapterTitle(raw) || getChapterNo(targetIndex);
+
+		nextTick(() => {
+			chapterScrollTarget.value = `ep-${targetIndex}`;
+		});
 	} catch (error) {
 		console.error('选择小说失败:', error);
 	}
@@ -243,19 +462,26 @@ async function handleSelectBook(item: Book) {
  * 加载章节元数据（章节标题列表）
  */
 async function loadChapterMetadata() {
-	if (!activeNovel.value) return;
+	if (!activeNovel.value) return '';
 	chapterLoading.value = true;
 	try {
 		const item = activeNovel.value;
-		const fullPath = `${filePath.value}/${item.fileName}${item.fileSuffix}`;
+		const filePath = item.filePath || '';
+		const fullPath = `${filePath}/${item.fileName}${item.fileSuffix}`;
 
-		const res: any = await getChapterInfo({ filePath: fullPath });
+		const res: any = await getChapterInfo({
+			filePath: fullPath,
+			fileTypeId: getFileTypeId(item),
+		});
 
 		if (res.code === 200 && res.data?.chapters) {
 			sourceChapterList.value = res.data.chapters;
-			encoding.value = res.data.encoding || '';
+			generateChapterOptions();
+			return res.data.encoding || '';
 		} else {
 			sourceChapterList.value = [];
+			chapterOptions.value = [];
+			return '';
 		}
 	} finally {
 		chapterLoading.value = false;
@@ -263,44 +489,125 @@ async function loadChapterMetadata() {
 }
 
 /**
- * 加载用户阅读进度，定位到上次阅读章节
+ * 生成分页选项
  */
-async function loadReadingProgress() {
-	if (!activeNovel.value) return;
-	try {
-		const item = activeNovel.value;
-		const novelRes: any = await getUserNovel({ novel_id: item.fileName });
+function generateChapterOptions() {
+	const total = sourceChapterList.value.length;
+	const totalPages = Math.ceil(total / PAGE_SIZE);
+	const options: { label: string; value: number }[] = [];
 
-		let targetIndex = 0;
-		isNewRecord.value = true;
-
-		if (novelRes.code === 200 && novelRes.data && novelRes.data.length > 0) {
-			isNewRecord.value = false;
-			// 后端返回的 chapterNumber 可能是 1-based，转换为 0-based 索引
-			const savedChapterNum = novelRes.data[0].chapterNumber;
-			targetIndex = Math.max(Number(savedChapterNum) - 1 || 0, 0);
-		}
-
-		currentEpisodeIndex.value = targetIndex;
-		const raw = sourceChapterList.value[targetIndex] ?? '';
-		currentEpisodeTitle.value = getChapterTitle(raw) || getChapterNo(targetIndex, raw);
-
-		// 等待节点渲染后，自动滚动到当前阅读章节
-		nextTick(() => {
-			chapterScrollTarget.value = `ep-${targetIndex}`;
+	for (let i = 0; i < totalPages; i++) {
+		const start = i * PAGE_SIZE + 1;
+		const end = Math.min((i + 1) * PAGE_SIZE, total);
+		options.push({
+			label: `${start}章 ~ ${end}章`,
+			value: i,
 		});
-	} catch (error) {
-		console.error('获取阅读进度失败:', error);
+	}
+	chapterOptions.value = options;
+}
+
+/**
+ * 根据页码过滤显示的章节
+ */
+function filterChaptersByPage(page: number) {
+	const start = page * PAGE_SIZE;
+	const end = start + PAGE_SIZE;
+	displayChapterList.value = sourceChapterList.value.slice(start, end);
+}
+
+function handleChapterPageChange(page: number) {
+	if (page === undefined || page === null) return;
+	currentChapterPage.value = page;
+	filterChaptersByPage(page);
+	chapterScrollTarget.value = '';
+}
+
+function onPagePickerChange(e: any) {
+	const index = Number(e?.detail?.value ?? 0);
+	const page = chapterOptions.value[index]?.value;
+	if (page !== undefined) {
+		handleChapterPageChange(page);
 	}
 }
 
 function handleSelectEpisode(index: number, title: string) {
+	if (!activeNovel.value) return;
+	if (index < 0 || index >= sourceChapterList.value.length) return;
+
 	currentEpisodeIndex.value = index;
-	currentEpisodeTitle.value = getChapterTitle(title) || getChapterNo(index, title);
+	currentEpisodeTitle.value = getChapterTitle(title) || getChapterNo(index);
 	readerVisible.value = true;
-	novelContent.value = '';
-	readingLoading.value = true;
-	getNovelDetail(index);
+	resetReaderScroll();
+
+	openChapter(index);
+}
+
+/** 重置阅读区滚动位置到顶部 */
+function resetReaderScroll() {
+	// scroll-top 需要发生数值变化才会真正触发滚动，这里先归零再设一个极小值再归零
+	readerScrollTop.value = 0;
+	nextTick(() => {
+		readerScrollTop.value = 1;
+		nextTick(() => {
+			readerScrollTop.value = 0;
+		});
+	});
+}
+
+/** 从目录选择章节并保存进度、加载正文 */
+async function openChapter(index: number) {
+	if (!activeNovel.value) return;
+
+	// 同步页码
+	const targetPage = Math.floor(index / PAGE_SIZE);
+	if (targetPage !== currentChapterPage.value) {
+		currentChapterPage.value = targetPage;
+		filterChaptersByPage(targetPage);
+	}
+	currentEpisodeIndex.value = index;
+	const raw = sourceChapterList.value[index] ?? '';
+	currentEpisodeTitle.value = getChapterTitle(raw) || getChapterNo(index);
+
+	await saveReadingProgress(index);
+	await getNovelDetail(index + 1);
+}
+
+async function saveReadingProgress(index: number) {
+	if (!activeNovel.value) return;
+	try {
+		await setUserNovel({
+			novel_id: activeNovel.value.fileName,
+			chapterNumber: index + 1,
+		});
+	} catch (e) {
+		console.warn('保存阅读进度失败', e);
+	}
+}
+
+async function goToChapter(index: number) {
+	if (!activeNovel.value) return;
+
+	const targetIndex = index;
+	if (targetIndex < 0 || targetIndex >= sourceChapterList.value.length) return;
+
+	resetReaderScroll();
+
+	const targetPage = Math.floor(targetIndex / PAGE_SIZE);
+	if (targetPage !== currentChapterPage.value) {
+		currentChapterPage.value = targetPage;
+		filterChaptersByPage(targetPage);
+	}
+	currentEpisodeIndex.value = targetIndex;
+	const raw = sourceChapterList.value[targetIndex] ?? '';
+	currentEpisodeTitle.value = getChapterTitle(raw) || getChapterNo(targetIndex);
+
+	nextTick(() => {
+		chapterScrollTarget.value = `ep-${targetIndex}`;
+	});
+
+	await saveReadingProgress(targetIndex);
+	await getNovelDetail(targetIndex + 1);
 }
 
 function closeReader() {
@@ -311,17 +618,20 @@ function closeReader() {
  * 获取小说正文内容
  */
 async function getNovelDetail(chapterNumber: number) {
-	if (!activeNovel.value || !filePath.value) {
+	if (!activeNovel.value) {
 		readingLoading.value = false;
 		return;
 	}
 
+	readingLoading.value = true;
+	novelContent.value = '';
 	try {
+		const item = activeNovel.value;
 		const buffer: any = await getFile({
-			filePath: filePath.value,
-			fileName: `${activeNovel.value.fileName}${activeNovel.value.fileSuffix}`,
+			fileUrl: `${item.filePath || ''}/${item.fileName}${item.fileSuffix}`,
 			postType: 'chapterView',
 			chapterNumber: chapterNumber,
+			fileTypeId: getFileTypeId(item),
 		});
 
 		let text = '';
@@ -332,35 +642,28 @@ async function getNovelDetail(chapterNumber: number) {
 		}
 
 		novelContent.value = formatContent(text);
-		readingLoading.value = false;
 	} catch (error) {
 		console.error('获取章节内容失败:', error);
 		novelContent.value = '加载章节内容失败，请稍后重试。';
+	} finally {
 		readingLoading.value = false;
 	}
 }
 
 /**
  * 多端兼容地将章节字节解码为文本。
- * 后端 getFile 返回的内容通常是已转为 UTF-8 的中文文本，因此：
- * - 首选严格 UTF-8 解码（用 fatal 模式校验字节合法性，避免出现乱码而不自知）
- * - 若 UTF-8 校验失败（字节非法），再按后端 encoding 尝试 GBK 等中文编码解码
- * - 无 TextDecoder 时，用 uni.arrayBufferToBase64 + 纯 JS UTF-8 解码兜底
  */
 function decodeChapterText(buffer: ArrayBuffer, enc: string): string {
 	if (typeof TextDecoder !== 'undefined') {
-		// 1) 首选严格 UTF-8：字节非法会抛 RangeError
 		try {
 			return new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(buffer));
 		} catch (e) {
 			// 字节不是合法 UTF-8，可能为 GBK 等中文编码
 		}
-		// 2) 按后端 encoding 尝试（gbk 系列映射为 gbk）
 		try {
 			const label = normalizeEncoding(enc);
 			return new TextDecoder(label, { fatal: true }).decode(new Uint8Array(buffer));
 		} catch (e) {
-			// 3) encoding 不可用/不支持时，回退非 fatal UTF-8（尽量保住可识别字符）
 			return new TextDecoder('utf-8').decode(new Uint8Array(buffer));
 		}
 	}
@@ -375,7 +678,7 @@ function decodeUtf8FromBase64(buffer: ArrayBuffer): string {
 	try {
 		const b64 = uni.arrayBufferToBase64(buffer as any);
 		const b64chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-		let bytes: number[] = [];
+		const bytes: number[] = [];
 		for (let i = 0; i < b64.length; i += 4) {
 			const e1 = b64chars.indexOf(b64[i]);
 			const e2 = b64chars.indexOf(b64[i + 1]);
@@ -417,18 +720,23 @@ function normalizeEncoding(enc: string): string {
 }
 
 /**
- * 格式化章节正文，去掉空行并转为段落
+ * 格式化章节正文
  */
 function formatContent(raw: string): string {
 	if (!raw) return '';
-	// 去掉首尾空白
-	let text = (raw || '').replace(/^\s+|\s+$/g, '');
+	const text = (raw || '').replace(/^\s+|\s+$/g, '');
 	return text;
 }
 
 onMounted(() => {
 	getNovelList();
 });
+
+function handleBack() {
+	uni.navigateTo({
+		url: '/pages/appcenter/appcenter',
+	});
+}
 </script>
 
 <style scoped>
@@ -444,7 +752,7 @@ onMounted(() => {
 	height: 100%;
 	padding: 20rpx;
 	box-sizing: border-box;
-	background: #f3f5fb;
+	background: #f5f6fa;
 }
 
 /* 左侧小说面板 */
@@ -491,6 +799,57 @@ onMounted(() => {
 	font-size: 22rpx;
 	color: #9aa0b4;
 	padding-left: 22rpx;
+}
+
+.panel-sub-ellipsis {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	display: block;
+}
+
+.episode-toolbar {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16rpx;
+	padding: 14rpx 24rpx;
+	border-bottom: 1rpx solid #f0f2f8;
+	background-color: #fafbfe;
+	flex-shrink: 0;
+}
+
+.toolbar-label {
+	font-size: 22rpx;
+	color: #9aa0b4;
+	flex-shrink: 0;
+}
+
+.toolbar-picker {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	justify-content: flex-end;
+}
+
+.page-select {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6rpx;
+	padding: 8rpx 18rpx;
+	background-color: #edf3ff;
+	border-radius: 12rpx;
+	max-width: 300rpx;
+}
+
+.page-select-text {
+	font-size: 22rpx;
+	color: #4b7aff;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 
 .novel-scroll {
@@ -544,14 +903,11 @@ onMounted(() => {
 }
 
 .book-tag {
-	display: inline-block;
+	display: inline-flex;
+	align-items: center;
 	margin-top: 8rpx;
-	font-size: 20rpx;
-	color: #4b7aff;
-	background-color: #edf3ff;
-	padding: 2rpx 14rpx;
-	border-radius: 18rpx;
 }
+
 
 .gap {
 	width: 20rpx;
@@ -573,8 +929,20 @@ onMounted(() => {
 .episode-scroll {
 	flex: 1;
 	height: 0;
-	padding: 8rpx 4rpx;
+	padding: 8rpx 4rpx 0;
 	box-sizing: border-box;
+}
+
+.episode-list,
+.novel-list {
+	background-color: transparent;
+}
+
+.novel-list :deep(.uni-list-item__container),
+.episode-list :deep(.uni-list-item__container) {
+	padding: 0 !important;
+	border-bottom: none !important;
+	background-color: transparent !important;
 }
 
 .episode-item {
@@ -632,11 +1000,15 @@ onMounted(() => {
 }
 
 .empty-action {
-	padding: 12rpx 36rpx;
+	padding: 14rpx 44rpx;
 	font-size: 26rpx;
 	color: #4b7aff;
 	background-color: #edf3ff;
 	border-radius: 32rpx;
+}
+
+.empty-action:active {
+	background-color: #dce8ff;
 }
 
 /* 全屏阅读 */
@@ -669,10 +1041,12 @@ onMounted(() => {
 	padding: 30rpx;
 	padding-top: calc(30rpx + var(--status-bar-height, 0px));
 	border-bottom: 1rpx solid #e8e2d4;
+	flex-shrink: 0;
 }
 
 .reader-title {
 	flex: 1;
+	min-width: 0;
 	display: flex;
 	flex-direction: column;
 }
@@ -698,7 +1072,7 @@ onMounted(() => {
 
 .reader-content {
 	flex: 1;
-	height: calc(100% - 120rpx);
+	height: 0;
 	padding: 30rpx;
 	box-sizing: border-box;
 }
@@ -728,5 +1102,22 @@ onMounted(() => {
 .reader-placeholder {
 	font-size: 30rpx;
 	color: #bbbbbb;
+}
+
+/* 底部章节切换按钮 */
+.reader-footer {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 24rpx;
+	margin-top: 48rpx;
+	padding: 36rpx 0 60rpx;
+	border-top: 1rpx solid #e8e2d4;
+}
+
+.reader-footer-btn-wrap {
+	flex: 1;
+	display: flex;
+	justify-content: center;
 }
 </style>

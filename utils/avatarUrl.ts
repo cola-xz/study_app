@@ -1,4 +1,5 @@
 import envConfig from '@/env/index';
+import { getEffectiveBaseUrl } from '@/utils/apiConfig';
 
 // 简易版转换（适用于 1 - 9999）
 export function setAvatarUrl(avatarUrl: string | null) {
@@ -11,7 +12,7 @@ function getAvatarUrl(getUrl: string | null): string {
   let avatarUrl: string = '';
   if (getUrl) {
     let postUrl: string = '/fileView';
-    let keyUrl: string = envConfig.baseUrl;
+    let keyUrl: string = getEffectiveBaseUrl(envConfig.baseUrl);
 
     // 检查是否已经包含了完整的 base URL + postUrl
     if (getUrl.includes(`${keyUrl}${postUrl}`)) {

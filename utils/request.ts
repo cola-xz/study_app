@@ -1,4 +1,5 @@
 import envConfig from '@/env/index';
+import { getEffectiveBaseUrl } from '@/utils/apiConfig';
 
 /**
  * 统一响应结构（与后端约定）
@@ -115,12 +116,38 @@ function showError(message: string, silent: boolean): void {
 }
 
 /**
+ * 是否正在跳转登录页（防止并发请求重复跳转）
+ */
+let redirectingToLogin = false;
+
+/**
  * 统一的登录失效处理
  */
-function handleUnauthorized(): void {
+export function handleUnauthorized(): void {
 	clearLoginState();
-	// 跳转登录页，配合路由守卫使用
-	uni.navigateTo({ url: '/pages/system/login' });
+	try {
+		uni.removeStorageSync('study_app_user_info');
+	} catch (e) {
+		// ignore
+	}
+
+	// 防止重复跳转
+	if (redirectingToLogin) return;
+	// 已在登录页则不再跳转
+	const pages = getCurrentPages();
+	const currentPath = pages.length ? '/' + ((pages[pages.length - 1] as any).route || '') : '';
+	if (currentPath === '/pages/system/login') return;
+
+	redirectingToLogin = true;
+	// 强制清空页面栈进入登录页，避免用户通过返回回到失效页面
+	uni.reLaunch({
+		url: '/pages/system/login',
+		complete: () => {
+			setTimeout(() => {
+				redirectingToLogin = false;
+			}, 600);
+		},
+	});
 }
 
 /**
@@ -141,8 +168,9 @@ export function request<T = any>(options: RequestOptions): Promise<IApiResult<T>
 
 	const token = getToken();
 
-	// 拼接完整地址
-	const requestUrl = url.startsWith('http') ? url : envConfig.baseUrl + url;
+	// 拼接完整地址（优先使用管理员保存的运行时接口地址）
+	const baseUrl = getEffectiveBaseUrl(envConfig.baseUrl);
+	const requestUrl = url.startsWith('http') ? url : baseUrl + url;
 
 	if (loading) {
 		showLoading(loadingText);
@@ -165,15 +193,30 @@ export function request<T = any>(options: RequestOptions): Promise<IApiResult<T>
 					const body = res.data as ApiResponse<T>;
 					if (body.code === 200) {
 						resolve({ code: body.code, data: body.data, message: body.message });
-					} else if (body.code === 401) {
-						// 登录失效
+					} else if (body.code === 401 || body.code === 403) {
+						// 登录失效或无权限，强制返回登录页
 						handleUnauthorized();
-						showError('登录已过期，请重新登录', silent);
+						showError(
+							body.code === 403 ? '无权限访问，请重新登录' : '登录已过期，请重新登录',
+							silent
+						);
 						reject({ code: body.code, data: null, message: body.message });
 					} else {
 						showError(body.message || '请求失败', silent);
 						reject({ code: body.code, data: null, message: body.message });
 					}
+				} else if (res.statusCode === 401 || res.statusCode === 403) {
+					// HTTP 状态码为 401/403，统一按登录失效处理
+					handleUnauthorized();
+					showError(
+						res.statusCode === 403 ? '无权限访问，请重新登录' : '登录已过期，请重新登录',
+						silent
+					);
+					reject({
+						code: res.statusCode,
+						data: null,
+						message: `请求异常（${res.statusCode}）`,
+					});
 				} else {
 					showError(`请求异常（${res.statusCode}）`, silent);
 					reject({

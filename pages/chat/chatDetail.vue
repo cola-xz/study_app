@@ -1,11 +1,11 @@
 <template>
 	<app-layout :title="pageTitle" :hide-tab-bar="true">
-		<template #nav-left>
+		<template #['nav-left']>
 			<view class="nav-back" @click="handleBack">
 				<uni-icons type="left" size="26" color="#333"></uni-icons>
 			</view>
 		</template>
-		<template #nav-right>
+		<template #['nav-right']>
 			<view class="conn-status" :class="chatStore.isConnected ? 'ok' : 'bad'">
 				{{ chatStore.isConnected ? '在线' : '离线' }}
 			</view>

@@ -2,9 +2,9 @@ import { defineStore } from 'pinia';
 import { login, getUserInfo, getFriendList } from '@/api/user';
 import { useSettingStore } from '@/store/modules/setting';
 import { useRouterStore } from '@/store/modules/router';
-import { setToken, getToken } from '@/utils/request';
+import { setToken, getToken, clearLoginState, handleUnauthorized } from '@/utils/request';
 import { ROUTES, router } from '@/utils/router';
-import { clearLoginState } from '@/utils/request';
+import { clearAllStores } from '@/store';
 
 export const useUserStore = defineStore({
 	id: 'user',
@@ -86,8 +86,12 @@ export const useUserStore = defineStore({
 
 				// 登录成功，返回true
 				return homePath;
-			} catch (error) {
-				throw new Error('登录失败');
+			} catch (error: any) {
+				// 登录失败统一清理登录状态并强制进入登录页
+				clearLoginState();
+				this.userInfo = null;
+				handleUnauthorized();
+				throw new Error(error?.message || '登录失败');
 			}
 		},
 
@@ -125,15 +129,13 @@ export const useUserStore = defineStore({
 		// 模拟登出
 		async logout() {
 			try {
-				// 清除本地存储
-				this.userInfo = null;
+				// 清空 Pinia 中所有 store 的数据（含聊天连接、路由、设置等）
+				clearAllStores();
 
-				const routerStore = useRouterStore();
-				routerStore.resetRoutes();
-
-				// 跳转到登录页
+				// 清除本地存储与登录状态
 				clearLoginState();
 
+				// 跳转到登录页
 				uni.reLaunch({ url: ROUTES.login });
 
 				return uni.showToast({ title: '登出成功', icon: 'none' });

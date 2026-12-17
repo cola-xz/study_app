@@ -8,10 +8,24 @@ export function getAllFilesByFileType(data: any): Promise<any> {
 }
 
 /**
- * 获取用户阅读的集数
+ * 获取指定文件类型的记录列表
+ */
+export function getRecordByFileType(data: any): Promise<any> {
+	return post<any>('/getRecordByFileType', data);
+}
+
+/**
+ * 获取/更新用户阅读的集数
  */
 export function getUserNovel(data: any): Promise<any> {
 	return post<any>('/getUserNovel', data);
+}
+
+/**
+ * 设置用户阅读的集数
+ */
+export function setUserNovel(data: any): Promise<any> {
+	return post<any>('/setUserNovel', data);
 }
 
 /**

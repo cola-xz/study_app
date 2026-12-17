@@ -1,22 +1,22 @@
 <template>
 	<view class="app-layout">
 		<!-- 顶部导航栏 -->
-		<view class="nav-bar">
-			<uni-nav-bar height="85rpx" color="#999" backgroundColor="#ffffff" shadow>
+		<view v-if="!showNavBar" class="nav-bar">
+			<uni-nav-bar height="105rpx" color="#999" backgroundColor="#ffffff" shadow>
 				<view
 					class="nav-bar-title"
 					:class="{ 'nav-bar-title-dropdown': childMenus.length }"
 					@click="toggleDropdown"
 				>
 					<text class="nav-bar-title-text">{{ title }}</text>
-					<text
+					<!-- <text
 						v-if="childMenus.length"
 						class="dropdown-title-arrow"
 						:class="{ 'dropdown-trigger-arrow-open': dropdownOpen }"
 						>▾</text
-					>
+					> -->
 				</view>
-				<view
+				<!-- <view
 					v-if="childMenus.length && dropdownOpen"
 					class="dropdown-panel"
 					@click="dropdownOpen = false"
@@ -30,14 +30,8 @@
 					>
 						<text class="dropdown-item-title">{{ menu.title }}</text>
 					</view>
-				</view>
+				</view> -->
 				<template v-slot:left>
-					<!-- <uni-icons
-						type="left"
-						size="26"
-						@click="handleBack"
-						v-if="showBack"
-					></uni-icons> -->
 					<slot name="nav-left"></slot>
 				</template>
 				<template v-slot:right>
@@ -79,6 +73,7 @@
 								:showUpload="false"
 								:source="'online'"
 								:name="item.icon"
+								mode="image"
 								:size="30"
 								:color="isActive(item) ? '#2979ff' : '#9296a1'"
 							/>
@@ -101,11 +96,13 @@ import { SvgIcon } from '@/components/SvgIcon/index';
 const props = withDefaults(
 	defineProps<{
 		title?: string;
+		showNavBar?: boolean;
 		showBack?: boolean;
 		hideTabBar?: boolean;
 	}>(),
 	{
 		title: '',
+		showNavBar: false,
 		showBack: true,
 		hideTabBar: false,
 	}
@@ -269,12 +266,9 @@ function isActive(item: MenuItem): boolean {
 }
 
 /**
- * 取菜单项要跳转的默认路由：有子菜单时跳第一个子路由，否则跳自身
+ * 取菜单项要跳转的路由：有子菜单时跳父级自身路由，否则跳自身
  */
 function getDefaultPath(item: MenuItem): string {
-	if (item.children && item.children.length > 0) {
-		return getDefaultPath(item.children[0]);
-	}
 	return item.path;
 }
 
@@ -282,7 +276,10 @@ function getDefaultPath(item: MenuItem): string {
  * 点击底部菜单项跳转
  */
 function handleMenuTap(item: MenuItem) {
-	const target = getDefaultPath(item);
+	let target = getDefaultPath(item);
+	// 兼容后端下发的菜单 path 未带 / 前缀的情况
+	if (target && !target.startsWith('/')) target = '/' + target;
+	if (!target) return;
 	if (activePath.value === target) return;
 	uni.navigateTo({ url: target });
 }
@@ -308,9 +305,11 @@ function handleBack() {
 	top: 0;
 	z-index: 100;
 	width: 100%;
-	height: 80rpx;
+	height: 105rpx;
 	overflow-y: hidden;
 	background-color: #ffffff;
+	border-bottom: 1rpx solid #e5e6eb;
+	box-shadow: 0 4rpx 24rpx rgba(31, 45, 89, 0.08);
 }
 
 .nav-bar-title {
@@ -318,7 +317,7 @@ function handleBack() {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 85rpx;
+	height: 105rpx;
 }
 
 .nav-bar-title-dropdown {
