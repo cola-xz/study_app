@@ -458,6 +458,14 @@ async function openChat(friend: any) {
 						? res.id
 						: null;
 			recordExists = false;
+		} else {
+			// 打开或创建私聊会话
+			await addMessageRecord({
+				id: messageId,
+				type: 'blank',
+				userId: my.id,
+				content: null,
+			});
 		}
 		updateFriendMessageId(friend.id, messageId);
 		// 新建会话后刷新消息列表，便于消息页展示该会话
