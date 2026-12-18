@@ -11,7 +11,7 @@
       <use :xlink:href="iconName" />
     </svg>
 
-    <!-- 线上 SVG - image 模式：用 SVG 当 mask，背景色填充实现改色 -->
+    <!-- 线上 SVG - image 模式：直接用背景图加载远程 SVG -->
     <view
       v-else-if="source === 'online' && mode === 'image'"
       class="svg-icon-online svg-mask-icon"
@@ -93,33 +93,100 @@
   // 简单内存缓存，避免同一图标重复请求
   const svgCache = new Map<string, string>();
 
+  // 把 uni.request 返回的数据统一转成 SVG 文本（兼容 H5 返回字符串、App/小程序返回 ArrayBuffer）
+  const toSvgText = (data: any): string => {
+    if (typeof data === 'string') return data;
+    if (data instanceof ArrayBuffer) {
+      try {
+        if (typeof TextDecoder !== 'undefined') {
+          return new TextDecoder('utf-8').decode(new Uint8Array(data));
+        }
+      } catch (e) {
+        // ignore
+      }
+      let s = '';
+      const arr = new Uint8Array(data);
+      for (let i = 0; i < arr.length; i++) s += String.fromCharCode(arr[i]);
+      return s;
+    }
+    try {
+      return JSON.stringify(data);
+    } catch (e) {
+      return String(data);
+    }
+  };
+
+  // 确保内联后的 svg 带有标准命名空间，否则 App WebView 中不会渲染
+  const ensureSvgNamespace = (raw: string) => {
+    let text = raw.trim();
+    if (!/<svg[\s>]/i.test(text)) return '';
+    if (!/xmlns\s*=\s*["']http:\/\/www\.w3\.org\/2000\/svg["']/i.test(text)) {
+      text = text.replace(/<svg/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+    }
+    return text;
+  };
+
   // 规范化 SVG 源码：去掉宽高、注入 currentColor，便于外部控制尺寸和颜色
   const normalizeSvg = (raw: string) => {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(raw, 'image/svg+xml');
-    const root = doc.querySelector('svg');
-    if (!root) return '';
+    if (!raw || typeof raw !== 'string') return '';
+    // 文本级预处理：保证有命名空间
+    const prepared = ensureSvgNamespace(raw);
+    if (!prepared) return '';
+
+    // 文本级替换，不依赖 DOMParser（App WebView 对 SVG 的 DOMParser 行为不稳定）
+    let svgText = prepared;
 
     // 记录原始尺寸，用于补全 viewBox
-    const originWidth = parseFloat(root.getAttribute('width') || '') || 0;
-    const originHeight = parseFloat(root.getAttribute('height') || '') || 0;
+    const svgOpenMatch = svgText.match(/<svg\b[^>]*>/i);
+    if (!svgOpenMatch) return '';
+    const openTag = svgOpenMatch[0];
+    const widthMatch = openTag.match(/\swidth\s*=\s*["']([^"']+)["']/i);
+    const heightMatch = openTag.match(/\sheight\s*=\s*["']([^"']+)["']/i);
+    const originWidth = parseFloat(widthMatch ? widthMatch[1] : '') || 0;
+    const originHeight = parseFloat(heightMatch ? heightMatch[1] : '') || 0;
 
     // 统一尺寸，交由外层控制
-    root.setAttribute('width', '100%');
-    root.setAttribute('height', '100%');
+    let newOpenTag = openTag
+      .replace(/\swidth\s*=\s*["'][^"']*["']/i, '')
+      .replace(/\sheight\s*=\s*["'][^"']*["']/i, '');
+    newOpenTag = newOpenTag.replace(
+      /<svg\b/i,
+      '<svg width="100%" height="100%"'
+    );
 
     // 缺失 viewBox 时用原始宽高补全
-    if (!root.getAttribute('viewBox') && originWidth && originHeight) {
-      root.setAttribute('viewBox', `0 0 ${originWidth} ${originHeight}`);
+    if (!/\sviewBox\s*=/i.test(newOpenTag) && originWidth && originHeight) {
+      newOpenTag = newOpenTag.replace(
+        /<svg\b/i,
+        `<svg viewBox="0 0 ${originWidth} ${originHeight}"`
+      );
     }
 
     // 确保外层容器能够控制尺寸，但保留视口比例
-    root.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    if (!/preserveAspectRatio\s*=/i.test(newOpenTag)) {
+      newOpenTag = newOpenTag.replace(
+        /<svg\b/i,
+        '<svg preserveAspectRatio="xMidYMid meet"'
+      );
+    }
 
-    // 让图标颜色跟随 currentColor
-    root.setAttribute('fill', 'currentColor');
+    // 根节点注入 currentColor
+    newOpenTag = newOpenTag.replace(/\sfill\s*=\s*["'][^"']*["']/i, '');
+    newOpenTag = newOpenTag.replace(/<svg\b/i, '<svg fill="currentColor"');
 
-    return root.outerHTML;
+    svgText = svgText.replace(openTag, newOpenTag);
+
+    // 让图标颜色跟随 currentColor：把所有写死的 fill 改为 currentColor（保留 none 和渐变引用）
+    svgText = svgText.replace(
+      /\sfill\s*=\s*["']([^"']*)["']/gi,
+      (match, value) => {
+        const v = String(value).trim();
+        if (v === 'none' || v.toLowerCase().startsWith('url(')) return match;
+        return ' fill="currentColor"';
+      }
+    );
+
+    return svgText;
   };
 
   // 加载远程 SVG 源码（仅 svg 模式需要）
@@ -132,24 +199,38 @@
       onlineSvgContent.value = svgCache.get(url)!;
       return;
     }
-    uni.request({
+    const requestOptions: any = {
       url,
       method: 'GET',
       header: {
         'Content-Type': 'image/svg+xml',
       },
-      success: (res) => {
-        if (res.statusCode !== 200 || !res.data) return;
-        const normalized = normalizeSvg(res.data as string);
-        if (!normalized) return;
+      success: (res: any) => {
+        if (res.statusCode !== 200 || !res.data) {
+          console.warn('加载远程 SVG 失败: 状态码', res.statusCode, res.data);
+          onlineSvgContent.value = '';
+          return;
+        }
+        const svgText = toSvgText(res.data);
+        const normalized = normalizeSvg(svgText);
+        if (!normalized) {
+          console.warn('远程 SVG 解析失败:', svgText.slice(0, 200));
+          onlineSvgContent.value = '';
+          return;
+        }
         svgCache.set(url, normalized);
         onlineSvgContent.value = normalized;
       },
-      fail: (err) => {
+      fail: (err: any) => {
         console.error('加载远程 SVG 失败:', err);
         onlineSvgContent.value = '';
       },
-    });
+    };
+    // #ifndef H5
+    // 非 H5 端以 ArrayBuffer 接收，避免 json 自动解析/编码导致 SVG 文本异常
+    requestOptions.responseType = 'arraybuffer';
+    // #endif
+    uni.request(requestOptions);
   };
 
   // 同步本地 sprite 的 iconName / 按需加载远程 SVG
@@ -188,7 +269,7 @@
     return style;
   });
 
-  // 为线上 SVG 计算样式（image / mask 方案）
+  // 为线上 SVG 计算样式（image 模式：背景图方案）
   const onlineSvgStyle = computed(() => {
     const style: Record<string, string> = {};
 
@@ -199,22 +280,14 @@
     style['height'] = pxVal;
     style['display'] = 'inline-block';
 
-    // 用 SVG 作为遮罩，背景色填充即为图标颜色
-    const maskUrl = `url("${onlineSvgUrl.value}")`;
-    style['maskImage'] = maskUrl;
-    style['-webkit-mask-image'] = maskUrl;
-    style['maskSize'] = '100% 100%';
-    style['-webkit-mask-size'] = '100% 100%';
-    style['maskRepeat'] = 'no-repeat';
-    style['-webkit-mask-repeat'] = 'no-repeat';
-    style['maskPosition'] = 'center';
-    style['-webkit-mask-position'] = 'center';
-    // 明确使用 alpha 遮罩，避免部分浏览器按亮度(luminance)解析导致全透明
-    style['maskMode'] = 'alpha';
-    style['-webkit-mask-mode'] = 'alpha';
-
-    // 仅在显式传入 color 时使用该颜色；否则继承当前文字颜色
-    style['backgroundColor'] = props.color || 'currentColor';
+    // 直接用背景图加载远程 SVG（App 的 WebView 中 mask-image 远程遮罩会失效，
+    // 失效时 backgroundColor 会铺满整个元素，表现为白色纯色块）
+    const imageUrl = onlineSvgUrl.value;
+    const bgUrl = `url("${imageUrl}")`;
+    style['backgroundImage'] = bgUrl;
+    style['backgroundSize'] = '100% 100%';
+    style['backgroundRepeat'] = 'no-repeat';
+    style['backgroundPosition'] = 'center';
 
     return style;
   });

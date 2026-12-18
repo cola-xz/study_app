@@ -17,7 +17,7 @@
 								:showUpload="false"
 								:source="'online'"
 								:name="item.icon"
-								mode="image"
+								mode="svg"
 								:size="24"
 								:color="'#2979ff'"
 							/>

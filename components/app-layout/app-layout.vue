@@ -9,28 +9,7 @@
 					@click="toggleDropdown"
 				>
 					<text class="nav-bar-title-text">{{ title }}</text>
-					<!-- <text
-						v-if="childMenus.length"
-						class="dropdown-title-arrow"
-						:class="{ 'dropdown-trigger-arrow-open': dropdownOpen }"
-						>▾</text
-					> -->
 				</view>
-				<!-- <view
-					v-if="childMenus.length && dropdownOpen"
-					class="dropdown-panel"
-					@click="dropdownOpen = false"
-				>
-					<view
-						v-for="menu in childMenus"
-						:key="menu.path"
-						class="dropdown-item"
-						:class="{ 'dropdown-item-active': isActive(menu) }"
-						@click.stop="handleMenuTap(menu)"
-					>
-						<text class="dropdown-item-title">{{ menu.title }}</text>
-					</view>
-				</view> -->
 				<template v-slot:left>
 					<slot name="nav-left"></slot>
 				</template>
@@ -70,10 +49,9 @@
 						</template>
 						<template v-if="item.iconIsOnline === 1">
 							<SvgIcon
-								:showUpload="false"
 								:source="'online'"
 								:name="item.icon"
-								mode="image"
+								mode="svg"
 								:size="30"
 								:color="isActive(item) ? '#2979ff' : '#9296a1'"
 							/>

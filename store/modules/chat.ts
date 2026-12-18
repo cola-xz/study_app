@@ -18,7 +18,7 @@ import {
 import { getRequestFriendList } from '@/api/user';
 import { useUserStore } from '@/store/modules/user';
 import envConfig from '@/env/index';
-import { getApiConfig } from '@/utils/apiConfig';
+import { getApiConfig, getEffectiveWsSocketUrl } from '@/utils/apiConfig';
 
 /** 聊天消息 / 会话对象（兼容 web ChatMessage 字段） */
 export interface ChatMessage {
@@ -156,7 +156,7 @@ export const useChatStore = defineStore({
 
 			try {
 				wsConnect({
-					url: `${getApiConfig()?.wsUrl || envConfig.wsUrl}/ws/chat`,
+					url: getEffectiveWsSocketUrl(getApiConfig()?.wsUrl || envConfig.wsUrl),
 					headers: { Authorization: 'Bearer ' + token },
 					heartbeat: 4000,
 					onConnect: () => {
@@ -183,7 +183,7 @@ export const useChatStore = defineStore({
 							err && typeof err === 'object'
 								? (err as StompFrame).body || JSON.stringify(err)
 								: String(err) || '聊天连接异常';
-						console.error('STOMP 错误:', msg);
+						console.error('STOMP 错误:', msg, err);
 						this.isConnected = false;
 						this.isConnecting = false;
 					},

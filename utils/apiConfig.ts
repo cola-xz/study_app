@@ -28,6 +28,17 @@ export function getEffectiveBaseUrl(fallback: string): string {
 	return host + API_SUFFIX;
 }
 
+/**
+ * 获取实际 WebSocket 地址（可传入完整或主机地址）
+ */
+export function getEffectiveWsSocketUrl(rawUrl: string): string {
+	const raw = (rawUrl || '').trim().replace(/\/+$/, '');
+	if (!raw) return '';
+	if (/\/ws\/chat$/i.test(raw)) return raw;
+	if (/\/ws$/i.test(raw)) return raw + '/chat';
+	return raw + '/ws/chat';
+}
+
 /** 是否支持浏览器 localStorage */
 function hasLocalStorage(): boolean {
 	try {

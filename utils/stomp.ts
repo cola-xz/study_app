@@ -1,4 +1,4 @@
-import envConfig from '@/env/index';
+﻿import envConfig from '@/env/index';
 
 /**
  * 跨端 STOMP 轻量客户端
@@ -67,6 +67,7 @@ let buffer = '';
 
 function setState(s: StompState): void {
 	state = s;
+	trace('state ->', StompState[s]);
 	if (config) config.onState?.(s);
 }
 
@@ -74,8 +75,37 @@ function log(...args: any[]): void {
 	if (envConfig.debug) console.log('[stomp]', ...args);
 }
 
+const debugLines: string[] = [];
+
+export function getStompDebugLog(): string[] {
+	return debugLines.slice();
+}
+
+function formatArg(a: any): string {
+	if (a === undefined) return 'undefined';
+	if (a === null) return 'null';
+	if (typeof a === 'string') return a;
+	try {
+		return JSON.stringify(a);
+	} catch (e) {
+		return String(a);
+	}
+}
+
+// eslint-disable-next-line no-console
+function trace(tag: string, ...args: any[]): void {
+	const line = '[stomp] ' + tag + (args.length ? ' ' + args.map(formatArg).join(' ') : '');
+	if (debugLines.length >= 50) debugLines.shift();
+	debugLines.push(new Date().toISOString().substr(11, 12) + ' ' + line);
+	console.log(line);
+}
+
 function errorOut(err: any): void {
 	config?.onError?.(err);
+}
+
+function normalizeUrl(raw: string): string {
+	return (raw || '').trim().replace(/\/+$/, '');
 }
 
 /** 头值编码（STOMP 转义） */
@@ -98,7 +128,13 @@ function decodeValue(v: string): string {
 
 function pushText(payload: string): void {
 	if (!socketTask) return;
-	socketTask.send({ data: payload, fail: (err) => errorOut(err) });
+	socketTask.send({
+		data: payload,
+		fail: (err) => {
+			trace('send fail', err);
+			errorOut(err);
+		},
+	});
 }
 
 /**
@@ -161,6 +197,7 @@ function parseFrame(text: string): StompFrame {
 
 function dispatch(text: string): void {
 	const frame = parseFrame(text);
+	trace('recv', frame.command, frame.headers, frame.body);
 	log('recv', frame.command, frame.headers, frame.body);
 	switch (frame.command) {
 		case 'CONNECTED': {
@@ -223,6 +260,7 @@ function bytesToText(data: any): string {
 }
 
 function onSocketOpen(): void {
+	trace('socket open, sending CONNECT');
 	log('socket open, STOMP CONNECT');
 	const hdrs: string[] = [];
 	const c = config;
@@ -240,6 +278,7 @@ function onSocketOpen(): void {
 		hdrs.push(`heart-beat:${Math.round(c.heartbeat / 2)},${Math.round(c.heartbeat / 2)}`);
 	hdrs.push(`accept-version:1.2`);
 	const frame = 'CONNECT\n' + hdrs.join('\n') + '\n\n' + FRAME_SEP;
+	trace('CONNECT frame headers', hdrs);
 	pushText(frame);
 }
 
@@ -256,13 +295,13 @@ function setupHeartbeat(ms: number): void {
 }
 
 function onSocketError(errMsg: any): void {
-	log('socket error', errMsg);
+	trace('socket error', errMsg);
 	if (state === StompState.CONNECTED) setState(StompState.CLOSED);
 	errorOut(errMsg);
 }
 
-function onSocketClose(): void {
-	log('socket closed');
+function onSocketClose(res?: any): void {
+	trace('socket closed', res);
 	if (beatTimer) {
 		clearInterval(beatTimer);
 		beatTimer = null;
@@ -275,29 +314,52 @@ function onSocketClose(): void {
 /** 建立 TCP+STOMP 连接（单连接；重复调用需先 disconnect） */
 export function connect(cfg: StompConfig): void {
 	if (state === StompState.CONNECTING || state === StompState.CONNECTED) {
-		log('already connecting/connected');
+		trace('already connecting/connected, skip', StompState[state]);
 		return;
 	}
-	if (!cfg.url) {
+	if (!normalizeUrl(cfg.url)) {
+		trace('url 不能为空', cfg.url);
 		errorOut(new Error('stomp url 不能为空'));
 		return;
 	}
 	config = cfg;
-	connectUrl = cfg.url;
+	connectUrl = normalizeUrl(cfg.url);
 	subscriptions.clear();
 	setState(StompState.CONNECTING);
 
-	socketTask = uni.connectSocket({
+	const socketOptions: any = {
 		url: connectUrl,
-		fail: (err) => {
+		complete: (res: any) => trace('connectSocket complete', res),
+		fail: (err: any) => {
+			trace('connectSocket fail', err);
 			setState(StompState.CLOSED);
 			errorOut(err);
 		},
-	});
+	};
+	if (cfg.headers) {
+		// #ifndef APP-PLUS
+		socketOptions.header = cfg.headers;
+		// #endif
+	}
+	trace('connecting', connectUrl, socketOptions.header || {});
+	const runtimeInfo = typeof plus !== 'undefined' && (plus as any).runtime ? (plus as any).runtime.version : '';
+	trace('runtime', runtimeInfo, 'ua', typeof navigator !== 'undefined' ? navigator.userAgent : '');
+	socketTask = uni.connectSocket(socketOptions);
 	socketTask.onOpen(onSocketOpen);
 	socketTask.onMessage(onSocketMessage);
 	socketTask.onError(onSocketError);
 	socketTask.onClose(onSocketClose);
+}
+
+/** 诊断信息（供调试页面展示） */
+export function getStompDebugInfo(): string {
+	return JSON.stringify({
+		state: StompState[state],
+		url: connectUrl,
+		hasTask: !!socketTask,
+		bufferLen: buffer.length,
+		ts: Date.now(),
+	});
 }
 
 /** 往 destination 发送消息；body 可为对象（自动 JSON），或字符串/原生值 */

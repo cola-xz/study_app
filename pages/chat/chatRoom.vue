@@ -10,6 +10,10 @@
 					点击重连
 				</text>
 			</view>
+			<view v-if="stompLog" class="stomp-debug">
+				<text class="stomp-debug-text" selectable>{{ stompLog }}</text>
+				<text class="stomp-debug-btn" @click="copyStompLog">复制日志</text>
+			</view>
 
 			<!-- 空态 -->
 			<view v-if="!conversations.length" class="empty">
@@ -76,9 +80,21 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useChatStore, formatChatTime } from '@/store/modules/chat';
 import { useUserStore } from '@/store/modules/user';
 import { setAvatarUrl } from '@/utils/avatarUrl';
+import { getStompDebugLog, getStompDebugInfo } from '@/utils/stomp';
 
 const chatStore = useChatStore();
 const userStore = useUserStore();
+
+const stompLog = computed(() => {
+	if (chatStore.isConnected) return '';
+	return getStompDebugLog().join('\n') + '\n' + getStompDebugInfo();
+});
+
+function copyStompLog() {
+	uni.setClipboardData({
+		data: getStompDebugLog().join('\n') + '\n' + getStompDebugInfo(),
+	});
+}
 
 const conversations = computed<any[]>(() => {
 	const list = chatStore.messageRecordList || [];
@@ -268,6 +284,29 @@ function formatTime(t?: string): string {
 	flex-shrink: 0;
 }
 .conn-retry {
+	color: #2979ff;
+	text-decoration: underline;
+}
+
+.stomp-debug {
+	max-height: 300rpx;
+	overflow-y: auto;
+	padding: 12rpx 20rpx;
+	background-color: #1e1e1e;
+	flex-shrink: 0;
+}
+.stomp-debug-text {
+	display: block;
+	font-size: 20rpx;
+	line-height: 1.5;
+	color: #9cdcfe;
+	white-space: pre-wrap;
+	word-break: break-all;
+}
+.stomp-debug-btn {
+	display: inline-block;
+	margin-top: 8rpx;
+	font-size: 22rpx;
 	color: #2979ff;
 	text-decoration: underline;
 }
