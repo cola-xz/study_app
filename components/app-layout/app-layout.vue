@@ -272,7 +272,6 @@ function handleBack() {
 	height: 100vh;
 	background-color: #f5f6fa;
 	box-sizing: border-box;
-	padding-top: var(--status-bar-height, 0px);
 	overflow: hidden;
 }
 
@@ -283,6 +282,7 @@ function handleBack() {
 	flex-shrink: 0;
 	background-color: #f5f6fa;
 	box-sizing: border-box;
+	padding-top: var(--status-bar-height, 0px);
 	box-shadow: 0 4rpx 16rpx rgba(31, 45, 89, 0.06);
 }
 

@@ -198,16 +198,40 @@
 				// 获取App端当前登录用户的Token
 				const userToken = getToken();
 
-				// 调用后端接口，告知该二维码已被扫描
+				// 调用后端接口，告知该二维码已被扫描（先标记已扫描）
 				try {
 					await qrCodeScan({
 						loginId: loginId,
 						userToken: userToken,
 					});
-					uni.showToast({ title: '扫码成功', icon: 'success' });
 				} catch (error: any) {
 					uni.showToast({ title: '扫码失败：' + error.message, icon: 'none' });
+					return;
 				}
+
+				// 扫码成功后弹出确认框，由用户确认是否登录
+				uni.showModal({
+					title: '登录确认',
+					content: '是否确认登录该网页端？',
+					confirmText: '确认登录',
+					cancelText: '取消',
+					success: async (modalRes) => {
+						if (!modalRes.confirm) {
+							uni.showToast({ title: '已取消登录', icon: 'none' });
+							return;
+						}
+						try {
+							await qrCodeScan({
+								loginId: loginId,
+								userToken: userToken,
+								confirm: 1,
+							});
+							uni.showToast({ title: '登录成功', icon: 'success' });
+						} catch (error: any) {
+							uni.showToast({ title: '确认登录失败：' + error.message, icon: 'none' });
+						}
+					},
+				});
 			},
 			fail: (err) => {
 				console.error('扫码失败', err);
