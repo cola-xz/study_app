@@ -45,9 +45,9 @@
 			</view>
 		</view>
 
-		<!-- 文件详情弹窗 -->
-		<uni-popup ref="detailPopup" type="center" :is-mask-click="true">
-			<view v-if="popupSelected" class="popup-panel">
+		<!-- 文件详情弹窗（自定义遮罩，避免原生 video 与 uni-popup 层级/动画不同步） -->
+		<view v-if="popupVisible" class="popup-mask" @click="closePopup">
+			<view v-if="popupSelected" class="popup-panel" @click.stop>
 				<view class="popup-head">
 					<view class="popup-title-row">
 						<view class="popup-folder-icon">🎬</view>
@@ -64,10 +64,11 @@
 				<view class="popup-body">
 					<view v-if="videoUrl" class="player-wrap">
 						<video
-							:id="'videoPlayer'"
+							id="videoPlayer"
 							class="player-video"
 							:src="videoUrl"
-							:show-center-play-btn="false"
+							:autoplay="false"
+							:show-center-play-btn="true"
 							controls
 							@error="handlePlayerError"
 							@play="resolveVideoContext"
@@ -97,7 +98,7 @@
 					</view>
 				</view>
 			</view>
-		</uni-popup>
+		</view>
 	</app-layout>
 </template>
 
@@ -142,7 +143,7 @@ const playerError = ref(false);
 const videoContext = ref<any>(null);
 
 // 弹窗状态
-const detailPopup = ref<any>(null);
+const popupVisible = ref(false);
 const activeId = ref('');
 const popupSelected = ref<TreeNodeData | null>(null);
 
@@ -245,22 +246,24 @@ function handleNodeSelect(item: TreeNodeData) {
 		return;
 	}
 	if (!item.raw) return;
+	if (popupVisible.value && popupSelected.value?.id === item.id) {
+		closePopup();
+		return;
+	}
 	stopVideo();
 	activeId.value = item.id;
 	popupSelected.value = item;
+	popupVisible.value = true;
 	videoUrl.value = '';
 	playerError.value = false;
-	if (detailPopup.value) {
-		detailPopup.value.open('center');
-	}
-	initPlayer();
+	nextTick(() => {
+		initPlayer();
+	});
 }
 
 function closePopup() {
-	if (detailPopup.value) {
-		detailPopup.value.close();
-	}
 	stopVideo();
+	popupVisible.value = false;
 	popupSelected.value = null;
 	videoUrl.value = '';
 	playerError.value = false;
@@ -327,9 +330,9 @@ function handleBack() {
 .video-container {
 	width: 100%;
 	height: 100%;
-	padding: 20rpx;
+	padding: 20rpx 24rpx 24rpx;
 	box-sizing: border-box;
-	background: #f5f6fa;
+	background: #eff2f8;
 }
 
 /* 目录树面板 */
@@ -339,17 +342,17 @@ function handleBack() {
 	display: flex;
 	flex-direction: column;
 	background-color: #ffffff;
-	border-radius: 24rpx;
-	box-shadow: 0 6rpx 24rpx rgba(31, 58, 147, 0.06);
+	border-radius: 28rpx;
+	box-shadow: 0 8rpx 32rpx rgba(31, 45, 89, 0.06);
 	overflow: hidden;
 }
 
 .panel-head {
-	padding: 24rpx 28rpx 18rpx;
+	padding: 28rpx 30rpx 22rpx;
 	display: flex;
 	flex-direction: column;
-	gap: 6rpx;
-	border-bottom: 1rpx solid #f0f2f8;
+	gap: 8rpx;
+	border-bottom: 1rpx solid #eef0f5;
 	flex-shrink: 0;
 }
 
@@ -360,28 +363,28 @@ function handleBack() {
 }
 
 .panel-title-dot {
-	width: 10rpx;
-	height: 10rpx;
-	border-radius: 50%;
-	background-color: #4b7aff;
+	width: 8rpx;
+	height: 28rpx;
+	border-radius: 8rpx;
+	background: linear-gradient(180deg, #4b7aff 0%, #7aa2ff 100%);
 }
 
 .panel-title {
-	font-size: 30rpx;
-	font-weight: 600;
-	color: #1f2329;
+	font-size: 32rpx;
+	font-weight: 700;
+	color: #1a1f36;
 }
 
 .panel-sub {
 	font-size: 22rpx;
 	color: #9aa0b4;
-	padding-left: 22rpx;
+	padding-left: 20rpx;
 }
 
 .tree-scroll {
 	flex: 1;
 	height: 0;
-	padding: 8rpx 4rpx;
+	padding: 12rpx 8rpx 16rpx;
 	box-sizing: border-box;
 }
 
@@ -405,33 +408,52 @@ function handleBack() {
 }
 
 .empty-action {
-	padding: 12rpx 36rpx;
+	padding: 14rpx 44rpx;
 	font-size: 26rpx;
-	color: #4b7aff;
-	background-color: #edf3ff;
+	color: #ffffff;
+	background: linear-gradient(135deg, #4b7aff 0%, #6f93ff 100%);
 	border-radius: 32rpx;
+	box-shadow: 0 6rpx 18rpx rgba(75, 122, 255, 0.28);
+}
+
+.empty-action:active {
+	opacity: 0.85;
 }
 
 /* ===== 文件详情弹窗 ===== */
+.popup-mask {
+	position: fixed;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 2000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: rgba(0, 0, 0, 0.45);
+}
+
 .popup-panel {
-	width: 620rpx;
-	max-height: 80vh;
+	width: 640rpx;
+	max-height: 82vh;
 	display: flex;
 	flex-direction: column;
 	background-color: #ffffff;
-	border-radius: 24rpx;
+	border-radius: 32rpx;
+	box-shadow: 0 24rpx 60rpx rgba(15, 23, 42, 0.28);
 	overflow: hidden;
 }
 
 .popup-head {
 	position: relative;
-	padding: 28rpx 32rpx 20rpx;
+	padding: 30rpx 34rpx 24rpx;
 	display: flex;
 	flex-direction: column;
-	gap: 6rpx;
-	border-bottom: 1rpx solid #f0f2f8;
+	gap: 8rpx;
+	border-bottom: 1rpx solid #eef0f5;
 	flex-shrink: 0;
-	background-color: #ffffff;
+	background: linear-gradient(180deg, #f8faff 0%, #ffffff 100%);
 }
 
 .popup-title-row {
@@ -461,18 +483,23 @@ function handleBack() {
 
 .popup-close {
 	position: absolute;
-	top: 20rpx;
-	right: 20rpx;
-	width: 52rpx;
-	height: 52rpx;
+	top: 24rpx;
+	right: 24rpx;
+	width: 56rpx;
+	height: 56rpx;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	font-size: 30rpx;
-	color: #8a90a5;
-	background-color: #f0f2f8;
+	font-size: 28rpx;
+	color: #7a8199;
+	background-color: #eef1f7;
 	border-radius: 50%;
 	cursor: pointer;
+	transition: background-color 0.2s ease;
+}
+
+.popup-close:active {
+	background-color: #dfe4ee;
 }
 
 .popup-body {
@@ -483,12 +510,13 @@ function handleBack() {
 
 .popup-detail {
 	margin: 24rpx 24rpx 16rpx;
-	padding: 24rpx 28rpx;
-	background-color: #f8f9fd;
+	padding: 26rpx 30rpx;
+	background-color: #f7f9fd;
 	border-radius: 20rpx;
+	border: 1rpx solid #edf1f9;
 	display: flex;
 	flex-direction: column;
-	gap: 16rpx;
+	gap: 18rpx;
 	flex-shrink: 0;
 }
 

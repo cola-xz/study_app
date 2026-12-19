@@ -231,13 +231,13 @@
 <style scoped>
 	.me-scroll {
 		height: 100%;
-		background-color: #f5f6fa;
+		background-color: #eff2f8;
 		box-sizing: border-box;
 	}
 
 	.me-header {
 		padding: 40rpx 30rpx 0;
-		background-color: #f5f6fa;
+		background-color: #eff2f8;
 	}
 
 	.me-profile {

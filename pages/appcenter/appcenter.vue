@@ -112,7 +112,7 @@ watch(
 	height: 100%;
 	padding: 24rpx;
 	box-sizing: border-box;
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .menu-list {

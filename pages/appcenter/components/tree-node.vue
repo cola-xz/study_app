@@ -114,27 +114,32 @@ function dirFileCount(node: TreeNodeData): number {
 .trow {
 	display: flex;
 	align-items: center;
-	margin: 4rpx 12rpx;
-	padding: 14rpx 20rpx;
-	border-radius: 14rpx;
+	margin: 4rpx 10rpx;
+	padding: 18rpx 20rpx;
+	border-radius: 18rpx;
 	box-sizing: border-box;
-	transition: background-color 0.2s;
+	transition: background-color 0.2s ease, transform 0.15s ease;
 	cursor: pointer;
 }
 
 .trow:active {
-	background-color: #f0f2f8;
+	background-color: #f2f5fb;
+	transform: scale(0.99);
 }
 
 .trow-arrow {
 	width: 30rpx;
 	font-size: 20rpx;
-	color: #b0b6c4;
+	color: #aab2c5;
 	text-align: center;
 	flex-shrink: 0;
 	align-self: flex-start;
-	margin-top: 6rpx;
-	transition: transform 0.18s;
+	margin-top: 8rpx;
+	transition: transform 0.18s ease, color 0.2s ease;
+}
+
+.trow-dir-active .trow-arrow {
+	color: #4b7aff;
 }
 
 .trow-arrow.trow-arrow-open {
@@ -175,7 +180,8 @@ function dirFileCount(node: TreeNodeData): number {
 }
 
 .trow-dir-active {
-	background-color: #edf3ff;
+	background-color: #eef4ff;
+	box-shadow: inset 0 0 0 1rpx rgba(75, 122, 255, 0.12);
 }
 
 .trow-dir-active .trow-dir-name {
@@ -188,7 +194,8 @@ function dirFileCount(node: TreeNodeData): number {
 }
 
 .trow-file-active {
-	background-color: #edf3ff;
+	background-color: #eef4ff;
+	box-shadow: inset 0 0 0 1rpx rgba(75, 122, 255, 0.12);
 }
 
 .trow-file-active .trow-file-name {
@@ -199,11 +206,12 @@ function dirFileCount(node: TreeNodeData): number {
 .trow-count {
 	flex-shrink: 0;
 	font-size: 22rpx;
-	color: #9aa0b4;
-	background-color: #f0f2f8;
-	padding: 2rpx 14rpx;
-	border-radius: 18rpx;
+	color: #8a93a8;
+	background-color: #f1f4fa;
+	padding: 4rpx 16rpx;
+	border-radius: 20rpx;
 	margin-left: 12rpx;
+	line-height: 1.2;
 }
 
 .trow-child-wrap {

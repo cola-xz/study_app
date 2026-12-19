@@ -2,7 +2,10 @@
 	<view class="app-layout">
 		<!-- 顶部导航栏 -->
 		<view v-if="!showNavBar" class="nav-bar">
-			<uni-nav-bar height="105rpx" color="#999" backgroundColor="#ffffff" shadow>
+			<view class="nav-bar-inner">
+				<view class="nav-bar-left">
+					<slot name="nav-left"></slot>
+				</view>
 				<view
 					class="nav-bar-title"
 					:class="{ 'nav-bar-title-dropdown': childMenus.length }"
@@ -10,15 +13,10 @@
 				>
 					<text class="nav-bar-title-text">{{ title }}</text>
 				</view>
-				<template v-slot:left>
-					<slot name="nav-left"></slot>
-				</template>
-				<template v-slot:right>
-					<view class="nav-bar-right">
-						<slot name="nav-right"></slot>
-					</view>
-				</template>
-			</uni-nav-bar>
+				<view class="nav-bar-right">
+					<slot name="nav-right"></slot>
+				</view>
+			</view>
 		</view>
 
 		<!-- 页面主体内容 -->
@@ -279,15 +277,21 @@ function handleBack() {
 }
 
 .nav-bar {
-	position: sticky;
-	top: 0;
+	position: relative;
 	z-index: 100;
 	width: 100%;
-	height: 105rpx;
-	overflow-y: hidden;
-	background-color: #ffffff;
-	border-bottom: 1rpx solid #e5e6eb;
-	box-shadow: 0 4rpx 24rpx rgba(31, 45, 89, 0.08);
+	flex-shrink: 0;
+	background-color: #f5f6fa;
+	box-sizing: border-box;
+	box-shadow: 0 4rpx 16rpx rgba(31, 45, 89, 0.06);
+}
+
+.nav-bar-inner {
+	position: relative;
+	display: flex;
+	align-items: center;
+	height: 100rpx;
+	padding: 0 20rpx;
 }
 
 .nav-bar-title {
@@ -295,7 +299,23 @@ function handleBack() {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: 105rpx;
+	height: 100rpx;
+}
+
+.nav-bar-left {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	min-width: 72rpx;
+	flex-shrink: 0;
+}
+
+.nav-bar-right {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	min-width: 72rpx;
+	flex-shrink: 0;
 }
 
 .nav-bar-title-dropdown {
@@ -304,8 +324,9 @@ function handleBack() {
 
 .nav-bar-title-text {
 	font-size: 32rpx;
-	font-weight: 600;
-	color: #333333;
+	font-weight: 700;
+	color: #1a1f36;
+	letter-spacing: 1rpx;
 }
 
 .dropdown-title-arrow {
@@ -317,16 +338,6 @@ function handleBack() {
 
 .dropdown-trigger-arrow-open {
 	transform: rotate(180deg);
-}
-
-.nav-bar-right {
-	position: absolute;
-	right: 0;
-	display: flex;
-	align-items: center;
-	height: 100%;
-	padding: 0 24rpx;
-	z-index: 10;
 }
 
 .dropdown-panel {
@@ -369,6 +380,7 @@ function handleBack() {
 	flex: 1;
 	min-height: 0;
 	overflow: hidden;
+	background-color: #eff2f8;
 }
 
 .bottom-menu {
@@ -379,21 +391,25 @@ function handleBack() {
 	z-index: 100;
 	display: flex;
 	align-items: center;
-	background-color: rgba(255, 255, 255, 0.92);
-	backdrop-filter: blur(20rpx);
-	-webkit-backdrop-filter: blur(20rpx);
-	border-top: 1rpx solid rgba(0, 0, 0, 0.05);
-	box-shadow: 0 -4rpx 24rpx rgba(31, 45, 89, 0.06);
+	background-color: #f5f6fa;
+	border-top: 1rpx solid #e8ebf2;
+	box-shadow: 0 -4rpx 16rpx rgba(31, 45, 89, 0.06);
 	padding-bottom: constant(safe-area-inset-bottom);
 	padding-bottom: env(safe-area-inset-bottom);
 }
 
 .bottom-menu-item {
+	position: relative;
 	flex: 1;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	height: 120rpx;
+	transition: transform 0.2s ease;
+}
+
+.bottom-menu-item:active {
+	transform: scale(0.94);
 }
 
 .tab-container {
@@ -401,34 +417,47 @@ function handleBack() {
 	flex-direction: column;
 	align-items: center;
 	justify-content: center;
+	gap: 6rpx;
 }
 
 .tab-icon-wrap {
+	position: relative;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 72rpx;
-	height: 56rpx;
-	border-radius: 28rpx;
+	width: 76rpx;
+	height: 52rpx;
+	border-radius: 26rpx;
 	transition: background-color 0.25s ease, transform 0.25s ease;
 }
 
 .tab-icon-wrap-active {
-	background-color: rgba(41, 121, 255, 0.12);
+	background-color: rgba(41, 121, 255, 0.1);
 	transform: translateY(-2rpx);
 }
 
+.tab-icon-wrap-active::after {
+	content: '';
+	position: absolute;
+	bottom: -10rpx;
+	width: 24rpx;
+	height: 4rpx;
+	border-radius: 4rpx;
+	background-color: #2979ff;
+}
+
 .bottom-menu-item-title {
-	margin-top: 8rpx;
 	text-align: center;
 	font-size: 20rpx;
-	color: #9296a1;
+	font-weight: 500;
+	color: #9aa0b4;
+	letter-spacing: 0.5rpx;
 	transition: color 0.25s ease;
 }
 
 .bottom-menu-item-active .bottom-menu-item-title {
 	color: #2979ff;
-	font-weight: 600;
+	font-weight: 700;
 }
 
 .info-trigger {

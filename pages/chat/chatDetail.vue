@@ -376,7 +376,7 @@ function handleBack() {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 	position: relative;
 }
 
@@ -499,7 +499,7 @@ function handleBack() {
 		flex: 1;
 		min-height: 72rpx;
 		max-height: 180rpx;
-		background-color: #f5f6fa;
+		background-color: #eff2f8;
 		border-radius: 16rpx;
 		padding: 16rpx 24rpx;
 		font-size: 28rpx;

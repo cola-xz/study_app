@@ -1,4 +1,5 @@
-﻿import envConfig from '@/env/index';
+import { ref } from 'vue';
+import envConfig from '@/env/index';
 
 /**
  * 跨端 STOMP 轻量客户端
@@ -58,6 +59,29 @@ let config: StompConfig | null = null;
 let connectUrl = '';
 let subSeq = 0;
 let beatTimer: ReturnType<typeof setInterval> | null = null;
+let connectTimer: ReturnType<typeof setTimeout> | null = null;
+const CONNECT_TIMEOUT_MS = 8000;
+
+function clearConnectTimer(): void {
+	if (connectTimer) {
+		clearTimeout(connectTimer);
+		connectTimer = null;
+	}
+}
+
+function startConnectTimer(): void {
+	clearConnectTimer();
+	connectTimer = setTimeout(() => {
+		connectTimer = null;
+		if (state !== StompState.CONNECTING) return;
+		trace('connect timeout after', CONNECT_TIMEOUT_MS, 'ms');
+		try {
+			socketTask?.close({ code: 1000 });
+		} catch (e) {}
+		socketTask = null;
+		setState(StompState.CLOSED);
+	}, CONNECT_TIMEOUT_MS);
+}
 
 /** 订阅 id -> 回调 */
 const subscriptions = new Map<string, (frame: StompFrame) => void>();
@@ -76,6 +100,7 @@ function log(...args: any[]): void {
 }
 
 const debugLines: string[] = [];
+export const stompDebugTick = ref(0);
 
 export function getStompDebugLog(): string[] {
 	return debugLines.slice();
@@ -97,6 +122,7 @@ function trace(tag: string, ...args: any[]): void {
 	const line = '[stomp] ' + tag + (args.length ? ' ' + args.map(formatArg).join(' ') : '');
 	if (debugLines.length >= 50) debugLines.shift();
 	debugLines.push(new Date().toISOString().substr(11, 12) + ' ' + line);
+	stompDebugTick.value++;
 	console.log(line);
 }
 
@@ -201,6 +227,7 @@ function dispatch(text: string): void {
 	log('recv', frame.command, frame.headers, frame.body);
 	switch (frame.command) {
 		case 'CONNECTED': {
+			clearConnectTimer();
 			setState(StompState.CONNECTED);
 			setupHeartbeat(config?.heartbeat || 0);
 			if (config?.onConnect) config.onConnect(frame);
@@ -262,6 +289,7 @@ function bytesToText(data: any): string {
 function onSocketOpen(): void {
 	trace('socket open, sending CONNECT');
 	log('socket open, STOMP CONNECT');
+	clearConnectTimer();
 	const hdrs: string[] = [];
 	const c = config;
 	if (!c) return;
@@ -295,13 +323,23 @@ function setupHeartbeat(ms: number): void {
 }
 
 function onSocketError(errMsg: any): void {
-	trace('socket error', errMsg);
+	clearConnectTimer();
+	const detail: any = {};
+	if (errMsg && typeof errMsg === 'object') {
+		for (const k in errMsg) {
+			try {
+				detail[k] = errMsg[k];
+			} catch (e) {}
+		}
+	}
+	trace('socket error', errMsg, 'keys', Object.keys(detail), 'msg', errMsg && errMsg.errMsg);
 	if (state === StompState.CONNECTED) setState(StompState.CLOSED);
 	errorOut(errMsg);
 }
 
 function onSocketClose(res?: any): void {
 	trace('socket closed', res);
+	clearConnectTimer();
 	if (beatTimer) {
 		clearInterval(beatTimer);
 		beatTimer = null;
@@ -337,15 +375,23 @@ export function connect(cfg: StompConfig): void {
 		},
 	};
 	if (cfg.headers) {
-		// #ifndef APP-PLUS
 		socketOptions.header = cfg.headers;
-		// #endif
 	}
 	trace('connecting', connectUrl, socketOptions.header || {});
-	const runtimeInfo = typeof plus !== 'undefined' && (plus as any).runtime ? (plus as any).runtime.version : '';
-	trace('runtime', runtimeInfo, 'ua', typeof navigator !== 'undefined' ? navigator.userAgent : '');
+	startConnectSocket(socketOptions);
+}
+
+let socketOpened = false;
+
+function startConnectSocket(socketOptions: any): void {
+	socketOpened = false;
+	startConnectTimer();
 	socketTask = uni.connectSocket(socketOptions);
-	socketTask.onOpen(onSocketOpen);
+	socketTask.onOpen(() => {
+		if (socketOpened) return;
+		socketOpened = true;
+		onSocketOpen();
+	});
 	socketTask.onMessage(onSocketMessage);
 	socketTask.onError(onSocketError);
 	socketTask.onClose(onSocketClose);
@@ -436,6 +482,7 @@ export function disconnect(): void {
 		clearInterval(beatTimer);
 		beatTimer = null;
 	}
+	clearConnectTimer();
 	subscriptions.clear();
 	buffer = '';
 	socketTask = null;

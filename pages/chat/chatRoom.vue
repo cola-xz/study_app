@@ -10,7 +10,7 @@
 					点击重连
 				</text>
 			</view>
-			<view v-if="stompLog" class="stomp-debug">
+			<view v-if="false && stompLog" class="stomp-debug">
 				<text class="stomp-debug-text" selectable>{{ stompLog }}</text>
 				<text class="stomp-debug-btn" @click="copyStompLog">复制日志</text>
 			</view>
@@ -80,12 +80,13 @@ import { onLoad, onShow } from '@dcloudio/uni-app';
 import { useChatStore, formatChatTime } from '@/store/modules/chat';
 import { useUserStore } from '@/store/modules/user';
 import { setAvatarUrl } from '@/utils/avatarUrl';
-import { getStompDebugLog, getStompDebugInfo } from '@/utils/stomp';
+import { getStompDebugLog, getStompDebugInfo, stompDebugTick } from '@/utils/stomp';
 
 const chatStore = useChatStore();
 const userStore = useUserStore();
 
 const stompLog = computed(() => {
+	stompDebugTick.value;
 	if (chatStore.isConnected) return '';
 	return getStompDebugLog().join('\n') + '\n' + getStompDebugInfo();
 });
@@ -269,7 +270,7 @@ function formatTime(t?: string): string {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .conn-bar {
@@ -341,15 +342,15 @@ function formatTime(t?: string): string {
 .conv-scroll {
 	flex: 1;
 	min-height: 0;
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .conv-list {
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .conv-list :deep(.uni-list) {
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .conv-list :deep(.uni-list-item),

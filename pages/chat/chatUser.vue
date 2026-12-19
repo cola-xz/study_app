@@ -619,7 +619,7 @@ function avatarColor(name?: string): string {
 	display: flex;
 	flex-direction: column;
 	height: 100%;
-	background-color: #f5f6fa;
+	background-color: #eff2f8;
 }
 
 .nav-actions {
@@ -663,7 +663,7 @@ function avatarColor(name?: string): string {
 		flex: 1;
 		height: 68rpx;
 		line-height: 68rpx;
-		background-color: #f5f6fa;
+		background-color: #eff2f8;
 		border-radius: 34rpx;
 		padding: 0 28rpx;
 		font-size: 28rpx;
@@ -903,7 +903,7 @@ function avatarColor(name?: string): string {
 	.form-ipt {
 		height: 76rpx;
 		line-height: 76rpx;
-		background-color: #f5f6fa;
+		background-color: #eff2f8;
 		border-radius: 14rpx;
 		padding: 0 24rpx;
 		font-size: 28rpx;
